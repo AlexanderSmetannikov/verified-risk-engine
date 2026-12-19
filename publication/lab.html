@@ -1,0 +1,279 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Почему 90 + 8 превратилось в 106 · Go и TLA+</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:12px}
+:root{--ink:#0b2331;--fg:#102e3d;--teal:#007362;--mint:#67ecd0;--paper:#f5f5ee;--line:#c9d6d3;--dim:#465f69;--hot:#b63017}
+body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,select{font:inherit;font-weight:600;cursor:pointer;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 15px}
+button:disabled{opacity:.5;cursor:default}button:hover:enabled,select:hover{border-color:var(--teal)}button:focus-visible,select:focus-visible{outline:3px solid #e49030}
+button.solid,button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+a{color:var(--teal);text-underline-offset:3px}p{margin:10px 0 16px}h1,h2,h3{line-height:1.13;margin:0 0 15px;letter-spacing:-.03em}
+h1{font-size:clamp(36px,5.2vw,61px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:22px}
+header{background:var(--ink);color:#fff}header button{background:transparent;color:var(--mint);border-color:#50707b}
+.wrap{max-width:1020px;margin:auto;padding:0 26px}.nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nav{padding:18px 0;border-bottom:1px solid #345363}.tag,small{font:700 13px/1.45 ui-monospace,Menlo,monospace;letter-spacing:.045em}
+.tag{color:var(--mint)}nav{display:flex;gap:20px;align-items:center}nav a{font-size:15px;color:white}
+.intro{padding:48px 0 44px}.intro p{font-size:21px;color:#c5dcd9;margin-bottom:0;max-width:765px}
+section{margin:30px 0 40px}section>p{max-width:860px}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px;margin:18px 0 24px}
+#progress{height:20px;display:flex;position:relative;background:#e6eeed;margin:20px 0 42px;border-radius:4px}
+#fixed{width:80.357%;background:var(--teal);border-radius:4px 0 0 4px}#reserved{background:#eeb642}
+#limit{position:absolute;height:34px;width:2px;background:var(--ink);left:89.286%;top:-7px}
+#limit span{position:absolute;white-space:nowrap;top:38px;right:-20px;font-size:13px;font-weight:600}
+#held{position:absolute;top:31px;color:var(--dim);font-size:13px}
+.n{display:flex;align-items:baseline;gap:9px;font-weight:670}#total{font-size:50px;line-height:1;letter-spacing:-.04em}
+#sum{font:600 19px Menlo,monospace}#msg{padding:14px 17px;border-radius:8px;background:#def6ee;color:#075d4a;min-height:75px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 0}.lane{padding:16px 18px;border:1px solid var(--line);border-radius:8px}
+.lane b{font-size:18px}.lane p{min-height:52px;font-size:16px;color:var(--dim)}.lane button{width:100%;text-align:left;background:#f2f7f5}
+.hot{color:var(--hot)!important}#msg.hot{background:#ffeadf}#reserved.over{background:#ed7357}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px}#steps{font-size:14px;color:var(--dim)}.sub{font-size:15px;color:var(--dim)}
+#trace{margin:6px 0 0;font:15px/1.8 ui-monospace,Menlo,monospace}.callout{border-left:4px solid var(--teal);padding-left:20px;margin:24px 0;max-width:850px}
+summary{font-weight:600;cursor:pointer}details{margin-top:16px}pre{background:var(--ink);color:#def6ee;padding:19px;border-radius:10px;font:15px/1.65 Menlo,monospace;overflow:auto}
+code{font: .93em Menlo,monospace}p code{overflow-wrap:anywhere}
+table{width:100%;font-size:16px;text-align:right;font-variant-numeric:tabular-nums;border-collapse:collapse;margin:15px 0}
+th,td{padding:11px 6px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left;font-weight:600}th{font-size:14px;color:var(--dim)}
+.bar{display:flex;align-items:center;gap:14px;margin:14px 0;font-size:15px;font-variant-numeric:tabular-nums}.bar label{width:82px}.bar div{flex:1;background:#edf3f2;border-radius:4px}.bar i{display:block;height:19px;border-radius:4px;background:var(--teal)}.bar b{width:84px;text-align:right}
+.ruplot svg,#eng svg,#eng img{display:block;width:100%;height:auto}.chart{margin:25px 0 19px}.chart h3{font-size:18px}#series{margin-top:25px}#series b{font-size:15px}
+#eng{max-width:810px;padding:44px 25px 100px;margin:auto;font-size:18px;overflow-wrap:anywhere}#eng h2{margin-top:36px}#eng h1{font-size:44px}#eng table{font-size:15px}
+footer{padding:18px 0 60px;border-top:1px solid var(--line);font-size:15px;color:var(--dim)}
+@media(max-width:670px){body{font-size:16px}.wrap{padding:0 14px}.intro{padding:28px 0}.intro p{font-size:18px}nav{gap:12px}.nav{padding:14px 0}.panel{padding:14px}.grid{gap:8px}.lane{padding:12px 9px}.lane p{font-size:14px;min-height:85px}.lane button{padding:10px;font-size:14px}#msg{min-height:110px}.ctrl{gap:5px}button,select{padding:9px 10px;font-size:14px}.row{gap:8px}#total{font-size:38px}#sum{font-size:16px}.bar{gap:6px}.bar b{width:67px}.bar label{width:62px}#eng table,table,th{font-size:12px}th,td{padding:8px 3px}#eng{padding:26px 15px 70px}#eng h1{font-size:35px}#eng code{font-size:13px}.nav .tag{font-size:12px}#trace{font-size:12px}pre{font-size:12px}.tag{font-size:12px}}
+@media print{.nav,.ctrl,button,select{display:none}.panel,pre{break-inside:avoid}body{background:white}header,.intro p,pre{background:white;color:var(--ink)}}
+</style></head>
+<body><header><div class="wrap"><div class="nav"><span class="tag">GO 1.28rc1  /  TLA+  /  RISK LAB</span><nav><a href="#demo" class="ru">Демо</a><a href="#perf" class="ru">Замеры</a><button id="en">English article</button></nav></div>
+<div class="intro ru"><h1>Как две заявки по 8 лотов<br>пробили лимит в 100</h1>
+<p>Уже куплено 90 лотов. Две горутины видят одни и те же свободные 10. Попробуй решить, когда эти 10 перестают быть свободными.</p></div></div></header>
+<main id="lab" class="wrap"><section id="demo"><h2>Проведи заявки сам</h2>
+<p>Нажми «Следующий шаг» четыре раза. Потом выбери CAS и повтори. Можно менять порядок вручную кнопками A и B. Здесь работает пошаговая модель. Фактический результат программы Go приведён ниже.</p>
+<div class="panel">
+<div class="row"><select id="mode" aria-label="Способ резервирования"><option value="naive">Раздельные Load и Add</option><option value="cas">Compare-and-swap</option><option value="mutex">Mutex</option><option value="writer">Один обработчик</option></select><div id="steps"></div></div>
+<p class="row"><span class="n"><span id="total">90</span>из 100 лотов</span><span id="sum"></span></p>
+<div id="progress"><div id="fixed"></div><div id="reserved"></div><div id="limit"><span>Лимит 100</span></div><div id="held">Позиция 90</div></div>
+<div class="grid"><div class="lane"><b>Заявка A · 8 лотов</b><p id="a0"></p><button id="c0"></button></div><div class="lane"><b>Заявка B · 8 лотов</b><p id="a1"></p><button id="c1"></button></div></div>
+<div id="msg" aria-live="polite"></div><br>
+<div class="row"><div class="ctrl"><button class="solid" id="next">Следующий шаг →</button><button id="undo">Назад</button></div><button id="reset">Сначала</button></div>
+<details><summary>История действий</summary><ol id="trace"></ol></details>
+</div>
+<p class="callout"><b>Почему счётчик показывает правильное число, а система ошибается?</b> Обе операции сложения честно добавили по 8. Второй участник сделал это на основании устаревшего разрешения. В итоге система уже пообещала 16 лотов, хотя свободно было 10. До исполнения заявок сама позиция остаётся 90.</p>
+<h3>Что поменять в коде</h3>
+<p>У каждой принятой заявки должна быть одна точка, где она получает право на доступный объём. С mutex проверка и запись выполняются под одной блокировкой. С единственным обработчиком решение принимает владелец счётчика. CAS позволяет записать новое значение, только пока исходное значение не изменилось.</p>
+<pre>for {
+    old := g.reserved.Load()
+    if q &gt; g.capacity-old {
+        return false
+    }
+    if g.reserved.CompareAndSwap(old, old+q) {
+        return true
+    }
+    // Значение изменилось. Проверяем заново.
+}</pre>
+<p class="sub">Фрагмент после проверки q &gt; 0. Если A уже зарезервировала 8, попытка B заменить 0 на 8 завершится неудачей. При повторном чтении B увидит резерв 8 и остаток 2.</p></section>
+<section><h2>Что именно мы проверили</h2>
+<p>В тесте Go есть барьер. Он приостанавливает каждую горутину сразу после успешной проверки, пока обе не окажутся в этом месте. Тест проходит, только если воспроизводит ожидаемую ошибку. Детектор гонок памяти <code>-race</code> при этом молчит.</p>
+<p>Для TLC я описал возможные действия в TLA+ без подсказки про барьер. Проверяемое правило — <b>позиция + резерв ≤ лимит</b>. TLC самостоятельно нашёл путь из четырёх действий. Начальное состояние и четыре перехода дают пять состояний в контрпримере.</p>
+<div class="panel"><h3>Результаты Go и TLC</h3>
+<table><thead><tr><th>Алгоритм</th><th>Принято<br>в Go</th><th>С учётом<br>резерва</th><th>TLC<br>2 заявки</th><th>TLC<br>3 заявки</th></tr></thead><tbody>
+<tr><td>Load + Add</td><td>2</td><td class="hot">106</td><td class="hot">Нарушение</td><td>—</td></tr>
+<tr><td>Mutex</td><td>1</td><td>98</td><td>9</td><td>1 610</td></tr>
+<tr><td>CAS</td><td>1</td><td>98</td><td>10</td><td>2 924</td></tr>
+<tr><td>Writer</td><td>1</td><td>98</td><td>20</td><td>5 776</td></tr>
+</tbody></table>
+<p class="sub">Числа в двух последних столбцах показывают количество различных состояний в успешных проверках. Для трёх заявок взяты позиция 0, лимит 4 и все 64 упорядоченные тройки объёмов от 1 до 4. Исходная реализация остановилась на нарушении для пары.</p></div>
+<p>Мы также сверяли резерв с суммой одобрений и исключали необоснованные отказы в модели. Для этой модели без освобождения резерва легко понять общий аргумент. Если перед записью свободно <i>c − r</i> и мы добавляем не больше этого количества, то новое значение не превысит <i>c</i>. В исходном коде <i>r</i> могло устареть между чтением и записью.</p>
+<p>Перебор касается конечной модели. Перенос доказательства на любой Go-бинарник потребовал бы отдельно обосновать соответствие программы модели. Исполнения, отмены, продажи и изменение позиции в этот эксперимент не входят.</p></section>
+<section id="perf"><h2>Сколько стоят три исправления</h2>
+<p>Локальные вызовы на Apple M4 Pro, Go 1.28rc1, GOMAXPROCS=4. Выбери число горутин и режим. Для каждой точки проведено девять серий по миллиону вызовов на проход. Скорость измерялась отдельно от задержки.</p>
+<div class="panel"><div class="row"><select id="case" aria-label="Режим"><option value="admit">Все заявки проходят</option><option value="full">Лимит исчерпан</option></select><div class="ctrl" id="workers" aria-label="Горутины"></div></div>
+<div class="chart"><h3>Млн вызовов в секунду</h3><div id="bars"></div></div>
+<h3>Время одного вызова, мкс</h3><table id="delays"><thead><tr><th>Вариант</th><th>p50</th><th>p99</th><th>p99,9</th><th>Разброс p99</th></tr></thead><tbody></tbody></table>
+<p class="sub">Показаны медианы квантилей по сериям и диапазон p99 от минимума до максимума. Символ «*» означает, что медиана попала ниже разрешения таймера. Пустая пара чтений давала p99 около 0,042 мкс. Длительности таймера не вычитались.</p>
+<details id="series"><summary>Все девять значений p99 в мкс</summary><div id="allruns"></div></details>
+</div>
+<div class="ruplot"><svg viewBox="0 0 760 545" width="760" height="545" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif" role="img"><title>Задержка p99 успешных вызовов</title><rect width="760" height="545" rx="14" fill="#fff"/><text x="30" y="40" fill="#0b2331" font-size="25" font-weight="700" text-anchor="start">Задержка p99 при успешном резервировании</text><text x="30" y="75" fill="#48616a" font-size="18" font-weight="500" text-anchor="start">Медиана 9 серий · мкс, логарифмическая шкала</text><path d="M95 440H615" stroke="#d7e2e0"/><text x="79" y="446" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0,04</text><path d="M95 391.0615423166844H615" stroke="#d7e2e0"/><text x="79" y="397.0615423166844" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0,1</text><path d="M95 342.1230846333688H615" stroke="#d7e2e0"/><text x="79" y="348.1230846333688" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0,25</text><path d="M95 305.1025705278073H615" stroke="#d7e2e0"/><text x="79" y="311.1025705278073" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0,5</text><path d="M95 268.08205642224584H615" stroke="#d7e2e0"/><text x="79" y="274.08205642224584" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">1</text><path d="M95 219.1435987389303H615" stroke="#d7e2e0"/><text x="79" y="225.1435987389303" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">2,5</text><path d="M95 182.12308463336888H615" stroke="#d7e2e0"/><text x="79" y="188.12308463336888" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">5</text><path d="M95 145.10257052780736H615" stroke="#d7e2e0"/><text x="79" y="151.10257052780736" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">10</text><path d="M95 120H615" stroke="#d7e2e0"/><text x="79" y="126" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">16</text><text x="112" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">1</text><text x="272" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">2</text><text x="432" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">4</text><text x="592" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">8</text><text x="355" y="515" fill="#0b2331" font-size="19" font-weight="500" text-anchor="middle">Горутины</text><polyline points="112,437.39415089391554 272,342.1230846333688 432,270.3179947652425 592,132.6531866239061" stroke="#007765" fill="none" stroke-width="3.5"/><circle cx="112" cy="437.39415089391554" r="7" fill="#007765"/><circle cx="272" cy="342.1230846333688" r="7" fill="#007765"/><circle cx="432" cy="270.3179947652425" r="7" fill="#007765"/><circle cx="592" cy="132.6531866239061" r="7" fill="#007765"/><path d="M600 132.6531866239061L624 122.6531866239061" stroke="#007765"/><text x="632" y="128.6531866239061" fill="#007765" font-size="20" font-weight="700" text-anchor="start">Mutex</text><polyline points="112,437.39415089391554 272,379.1435987389303 432,236.95649139238026 592,223.78304846751948" stroke="#C44824" fill="none" stroke-width="3.5"/><rect x="103" y="428.39415089391554" width="18" height="18" fill="none" stroke="#C44824" stroke-width="3"/><rect x="266" y="373.1435987389303" width="12" height="12" fill="#C44824"/><rect x="426" y="230.95649139238026" width="12" height="12" fill="#C44824"/><rect x="586" y="217.78304846751948" width="12" height="12" fill="#C44824"/><path d="M600 223.78304846751948L624 223.78304846751948" stroke="#C44824"/><text x="632" y="229.78304846751948" fill="#C44824" font-size="20" font-weight="700" text-anchor="start">CAS</text><polyline points="112,251.07366170394286 272,177.84477205122982 432,167.09303875523932 592,136.30330968304366" stroke="#3756AD" fill="none" stroke-width="3.5"/><path d="M112 242.07366170394286l8 16h-16Z" fill="#3756AD"/><path d="M272 168.84477205122982l8 16h-16Z" fill="#3756AD"/><path d="M432 158.09303875523932l8 16h-16Z" fill="#3756AD"/><path d="M592 127.30330968304366l8 16h-16Z" fill="#3756AD"/><path d="M600 136.30330968304366L624 156.30330968304366" stroke="#3756AD"/><text x="632" y="162.30330968304366" fill="#3756AD" font-size="20" font-weight="700" text-anchor="start">Writer</text></svg></div>
+<h3>Почему я бы не выбирал по одной таблице</h3>
+<p>При четырёх клиентах CAS обработал 27,154 млн успешных запросов в секунду, mutex — 10,688 млн. При этом медиана p99 у mutex была ниже. Но у него в одной серии получалось 0,750 мкс, в другой — 8,708 мкс.</p>
+<p>Поэтому я повторил опыт с двумя реализациями, равномерно распределив порядок измерений. По 16 прогонов на каждую. Медиана p99 у mutex выросла до 7,875 мкс, а у CAS составила 2,250 мкс. Лидер по задержке поменялся. По скорости обработки CAS остался впереди. Причина разброса не установлена.</p>
+<p class="callout">Для меня главный результат — возможность воспроизвести ошибку в четыре шага. Если бы я выбирал реализацию для первой версии такого маленького модуля, взял бы mutex за простоту. К CAS вернулся бы после отдельного опыта с заданной интенсивностью входного потока и целевым порогом задержки.</p>
+<p>Здесь каждый клиент ждёт ответа перед следующим вызовом. Входящая очередь, сеть и задержка биржи в цифры не входят. p99 означает, что примерно 99% измеренных вызовов уложились в это время. Это не гарантия длительности следующего вызова.</p></section>
+<footer>Материалы проекта · <a href="https://go.dev/ref/mem#atomic">Модель памяти Go</a> · <a href="https://go.dev/doc/articles/race_detector">Детектор гонок</a> · <a href="https://learntla.com/core/invariants.html">Инварианты в TLA+</a></footer></main>
+<article id="eng" hidden lang="en"><h1>Race-free Go, broken trading limit</h1>
+<p><em>How two eight-lot requests slipped through ten lots of headroom, and what happened when I timed three fixes.</em></p>
+<p>Imagine you are reviewing a buy-side risk check. The account holds 90 lots. The position limit is 100. Two independent orders arrive for eight lots each. You have ten lots left. Which order gets them?</p>
+<p>The first implementation approved both. Every access to the shared counter was atomic. I can make the failure happen every time, even under <code>go test -race</code>.</p>
+<p>This is a local concurrency experiment with synthetic orders. No trades were sent anywhere. The number 106 is potential exposure if the accepted orders fill. The actual position stays at 90 throughout this example.</p>
+<h2>The line that looks harmless</h2>
+<p>To isolate one decision, I froze the position and limit for the lifetime of a gate. That leaves a budget of ten lots. A positive reservation consumes part of that budget permanently. Every caller asks once. There are no cancellations, fills, releases or retries by order ID.</p>
+<p>Here is the broken implementation, with the scheduling hook omitted.</p>
+<pre><code class="language-go">func (g *naiveGate) TryReserve(q int64) bool {
+    if q &lt;= 0 || q &gt; g.capacity-g.reserved.Load() {
+        return false
+    }
+    g.reserved.Add(q)
+    return true
+}
+</code></pre>
+<p>The counter is an atomic.Int64. The capacity never changes. The subtraction checks headroom before addition, so no large positive input needs to be added just to decide whether it fits.</p>
+<p>The interesting part is the gap between the load and the add. An atomic add uses the latest value of the counter. It has no knowledge of the value that justified the earlier decision.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Caller A</th>
+<th>Caller B</th>
+<th align="right">Reserved</th>
+<th align="right">Potential exposure</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Reads 0, passes</td>
+<td></td>
+<td align="right">0</td>
+<td align="right">90</td>
+</tr>
+<tr>
+<td>2</td>
+<td></td>
+<td>Reads 0, passes</td>
+<td align="right">0</td>
+<td align="right">90</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Adds 8</td>
+<td></td>
+<td align="right">8</td>
+<td align="right">98</td>
+</tr>
+<tr>
+<td>4</td>
+<td></td>
+<td>Adds 8</td>
+<td align="right">16</td>
+<td align="right">106</td>
+</tr>
+</tbody></table>
+<p>Neither update was lost. In fact, the counter is exactly right. The gate made two promises against the same available capacity.</p>
+<h2>A test that doesn’t depend on luck</h2>
+<p>I installed a test hook immediately after a successful check in the broken gate. Both goroutines wait at that point until the other one arrives. After the barrier, each performs the real atomic add. No counter is edited by the test. The barrier simply picks one legal ordering.</p>
+<p>The negative-control test expects to see the breach. A green test means the witness reproduced it. In the three repaired gates, the two callers start together without the internal barrier. Exactly one wins, leaving eight lots reserved and an exposure of 98.</p>
+<p>Go’s <a href="https://go.dev/doc/articles/race_detector">race detector</a> looks for conflicting unsynchronized memory accesses in executions it observes. The <a href="https://go.dev/ref/mem#atomic">Go memory model</a> gives atomic operations a sequentially consistent order. The four rows above are already such an order. The risk limit is a separate rule we have to express ourselves.</p>
+<h2>Let the model find the schedule</h2>
+<p>I wrote one parameterized TLA+ model and asked TLC to explore the possible interleavings. It has no barrier. Each client owns a program counter and a snapshot of the reservation total.</p>
+<p>The critical invariant is short.</p>
+<pre><code class="language-tla">CapacityBound == 0 &lt;= total /\ Position + total &lt;= Limit
+</code></pre>
+<p>Two companion checks matter. The recorded total must equal the quantity of all committed approvals, including replies in flight. A declined request must be too large for the remaining budget. That last check depends on the budget decreasing monotonically.</p>
+<p>TLC reached the bad state in four actions, five states including the initial one. The trace goes from two successful checks to two additions. It is the same sequence the Go test forced. The search stopped at that first failure.</p>
+<h2>Three ways to make the decision stick</h2>
+<p><strong>Mutex.</strong> Take the lock before checking capacity and hold it through the update. A second caller cannot observe the old budget between those operations.</p>
+<p><strong>Compare-and-swap.</strong> Read the counter and calculate whether the request fits. Commit only if the counter still equals that snapshot. On failure, read and check again. In the example, the loser sees only two lots left and declines.</p>
+<p><strong>Single writer.</strong> One goroutine owns the counter. Callers send requests on an unbuffered channel and wait for individual replies. This implementation pools reply channels. The owner processes each request before receiving the next one.</p>
+<p>The three repaired models passed the two-order test. Then I reduced the capacity to four lots and explored all 64 ordered triples of quantities from one to four. TLC visited 1,610 distinct mutex states, 2,924 CAS states and 5,776 writer states. Differences in the number of modeled steps influence these counts. They say nothing about runtime cost.</p>
+<p>These are finite model checks. Connecting their results to an arbitrary Go binary would require an additional argument about how its executions correspond to model transitions.</p>
+<h2>The chart I almost trusted</h2>
+<p>I measured only the three repairs on an Apple M4 Pro running Go 1.28rc1 with GOMAXPROCS set to four. The main experiment used one, two, four and eight synchronous callers. Each caller waits for an answer before making another request.</p>
+<p>To isolate the commit path, each successful call reserved one lot. There was enough capacity to accept every request. In a separate workload the gate was full from the beginning. I measured throughput without per-call timers and collected latency samples in a second pass.</p>
+<p>Here is the four-caller approval workload. Each entry is the median across nine runs of one million calls per pass.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th align="right">Million calls/s</th>
+<th align="right">p99</th>
+<th align="right">p99.9</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mutex</td>
+<td align="right">10.688</td>
+<td align="right">0.959 µs</td>
+<td align="right">8.584 µs</td>
+</tr>
+<tr>
+<td>CAS</td>
+<td align="right">27.154</td>
+<td align="right">1.791 µs</td>
+<td align="right">44.833 µs</td>
+</tr>
+<tr>
+<td>Single writer</td>
+<td align="right">3.476</td>
+<td align="right">6.625 µs</td>
+<td align="right">13.958 µs</td>
+</tr>
+</tbody></table>
+<p><svg viewBox="0 0 760 545" width="760" height="545" xmlns="http://www.w3.org/2000/svg" font-family="Arial, sans-serif" role="img"><title>p99 for successful calls</title><rect width="760" height="545" rx="14" fill="#fff"/><text x="30" y="40" fill="#0b2331" font-size="25" font-weight="700" text-anchor="start">p99 latency for successful reservations</text><text x="30" y="75" fill="#48616a" font-size="18" font-weight="500" text-anchor="start">Median of 9 runs per point · µs on a logarithmic scale</text><path d="M95 440H615" stroke="#d7e2e0"/><text x="79" y="446" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0.04</text><path d="M95 391.0615423166844H615" stroke="#d7e2e0"/><text x="79" y="397.0615423166844" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0.1</text><path d="M95 342.1230846333688H615" stroke="#d7e2e0"/><text x="79" y="348.1230846333688" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0.25</text><path d="M95 305.1025705278073H615" stroke="#d7e2e0"/><text x="79" y="311.1025705278073" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">0.5</text><path d="M95 268.08205642224584H615" stroke="#d7e2e0"/><text x="79" y="274.08205642224584" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">1</text><path d="M95 219.1435987389303H615" stroke="#d7e2e0"/><text x="79" y="225.1435987389303" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">2.5</text><path d="M95 182.12308463336888H615" stroke="#d7e2e0"/><text x="79" y="188.12308463336888" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">5</text><path d="M95 145.10257052780736H615" stroke="#d7e2e0"/><text x="79" y="151.10257052780736" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">10</text><path d="M95 120H615" stroke="#d7e2e0"/><text x="79" y="126" fill="#48616a" font-size="17" font-weight="500" text-anchor="end">16</text><text x="112" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">1</text><text x="272" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">2</text><text x="432" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">4</text><text x="592" y="478" fill="#0b2331" font-size="19" font-weight="700" text-anchor="middle">8</text><text x="355" y="515" fill="#0b2331" font-size="19" font-weight="500" text-anchor="middle">Concurrent callers</text><polyline points="112,437.39415089391554 272,342.1230846333688 432,270.3179947652425 592,132.6531866239061" stroke="#007765" fill="none" stroke-width="3.5"/><circle cx="112" cy="437.39415089391554" r="7" fill="#007765"/><circle cx="272" cy="342.1230846333688" r="7" fill="#007765"/><circle cx="432" cy="270.3179947652425" r="7" fill="#007765"/><circle cx="592" cy="132.6531866239061" r="7" fill="#007765"/><path d="M600 132.6531866239061L624 122.6531866239061" stroke="#007765"/><text x="632" y="128.6531866239061" fill="#007765" font-size="20" font-weight="700" text-anchor="start">Mutex</text><polyline points="112,437.39415089391554 272,379.1435987389303 432,236.95649139238026 592,223.78304846751948" stroke="#C44824" fill="none" stroke-width="3.5"/><rect x="103" y="428.39415089391554" width="18" height="18" fill="none" stroke="#C44824" stroke-width="3"/><rect x="266" y="373.1435987389303" width="12" height="12" fill="#C44824"/><rect x="426" y="230.95649139238026" width="12" height="12" fill="#C44824"/><rect x="586" y="217.78304846751948" width="12" height="12" fill="#C44824"/><path d="M600 223.78304846751948L624 223.78304846751948" stroke="#C44824"/><text x="632" y="229.78304846751948" fill="#C44824" font-size="20" font-weight="700" text-anchor="start">CAS</text><polyline points="112,251.07366170394286 272,177.84477205122982 432,167.09303875523932 592,136.30330968304366" stroke="#3756AD" fill="none" stroke-width="3.5"/><path d="M112 242.07366170394286l8 16h-16Z" fill="#3756AD"/><path d="M272 168.84477205122982l8 16h-16Z" fill="#3756AD"/><path d="M432 158.09303875523932l8 16h-16Z" fill="#3756AD"/><path d="M592 127.30330968304366l8 16h-16Z" fill="#3756AD"/><path d="M600 136.30330968304366L624 156.30330968304366" stroke="#3756AD"/><text x="632" y="162.30330968304366" fill="#3756AD" font-size="20" font-weight="700" text-anchor="start">Writer</text></svg></p>
+<p>CAS delivered 2.54 times the throughput of the mutex. The mutex had the lowest median p99. But its individual p99 readings ran from 0.750 to 8.708 microseconds. That spread was hard to ignore.</p>
+<p>I ran a follow-up with the two contenders, balancing which measurement pass came first and rotating each treatment through every run slot. Across 16 observations per gate, the median p99 was 7.875 microseconds for mutex and 2.250 for CAS. The ranking reversed. Both measurement orders still produced wide variation. This experiment didn’t establish the cause.</p>
+<p>The throughput advantage for CAS persisted in the follow-up. I would investigate the latency distribution with a controlled arrival process and a dedicated machine before choosing a design for a tail-latency target. This closed-loop benchmark leaves out the exchange, network, external queueing and the rest of the trading system.</p>
+<h2>The question I now ask</h2>
+<p>For any shared budget, I want to point to the exact operation that gives one caller the right to spend it. That could be a successful swap, a protected update or the moment the sole owner changes its state.</p>
+<p>The next interesting change would be to allow a partial fill while a cancel request is in flight. Then position and outstanding quantity both change. The one-counter argument no longer covers the problem.</p>
+<p>Which operation in your system makes a promise irreversible?</p>
+<hr>
+<p><strong>Reproduce locally.</strong> In the accompanying repository run <code>make demonstrate-bug</code>, <code>make race</code>, <code>make verify</code> and <code>make benchmark</code>. The follow-up is <code>make order-study</code>. The model guide, TLC trace and run-level data are included. For a short introduction to model checking, see <a href="https://learntla.com/core/invariants.html">Writing an Invariant</a>.</p>
+</article>
+<script>
+const by=id=>document.getElementById(id), modes=by('mode')
+let h=[],s
+function init(){s={r:0,l:[0,0],old:[0,0],log:[],owner:-1};h=[];paint()}
+const names=['A','B']
+function namesFor(i){return modes.value==='writer'?['Предложить','Обработать','Получить ответ'][s.l[i]]:modes.value==='mutex'?['Взять замок','Принять решение'][s.l[i]]:modes.value==='cas'?['Проверить','Выполнить CAS'][s.l[i]]:['Проверить','Прибавить 8'][s.l[i]]}
+function can(i){return s.l[i]<3&&(s.owner===-1||s.owner===i)}
+function action(i){
+ if(!can(i))return
+ h.push(JSON.stringify(s))
+ const m=modes.value,step=s.l[i],fits=s.r<=2
+ let x=''
+ function commit(){s.r+=8;s.l[i]=3;x='Резерв увеличен на 8. Всего '+s.r+'.'}
+ function decline(){s.l[i]=4;x='Отказ. Для 8 лотов осталось только '+(10-s.r)+'.'}
+ if(m==='mutex'){
+  if(!step){s.owner=i;s.l[i]=1;x='Замок взят. Вторая заявка ждёт.'}
+  else {if(fits)commit();else decline();s.owner=-1;x+=' Замок освобождён.'}
+ }else if(m==='writer'){
+  if(!step){s.l[i]=1;x='Заявка ждёт обработки владельцем счётчика.'}
+  else if(step===1){if(fits)commit();else decline();s.old[i]=s.l[i];s.l[i]=2;x+=' Ответ готов.'}
+  else {s.l[i]=s.old[i];x=s.l[i]===3?'Получено одобрение.':'Получен отказ.'}
+ }else if(!step){
+  s.old[i]=s.r
+  if(fits){s.l[i]=1;x='Прочитан резерв '+s.r+'. Свободно '+(10-s.r)+'. Проверка прошла.'}else decline()
+ }else if(m==='cas'&&s.old[i]!==s.r){s.l[i]=0;x='CAS не прошёл. В счётчике уже '+s.r+'. Нужна повторная проверка.'}
+ else {commit()}
+ s.log.push(names[i]+' · '+x);paint()
+}
+function paint(){
+ const val=90+s.r,fail=val>100,done=!can(0)&&!can(1)
+ for(let i=0;i<2;i++){
+  const n=s.l[i],m=modes.value,b=by('c'+i)
+  b.disabled=!can(i)
+  b.textContent=names[i]+' · '+(n>2?'Готово':!can(i)?'Ждёт':namesFor(i))
+  by('a'+i).textContent=n===3?'Принято 8 лотов.':n===4?'Отказ. Резерв не изменён.':n===2?'Ответ ждёт получателя.':n===0?!can(i)?'Ждёт освобождения замка.':'Проверки ещё нет.':m==='mutex'?'Удерживает замок.':m==='writer'?'Ожидает решения.':'Прочитано '+s.old[i]+'. Решение ещё не записано.'
+ }
+ by('total').textContent=val;by('total').classList.toggle('hot',fail)
+ by('sum').textContent='90 + '+s.r+' = '+val
+ by('reserved').style.width=s.r/112*100+'%';by('reserved').classList.toggle('over',fail)
+ by('steps').textContent='Шаг '+h.length
+ by('next').disabled=done;by('undo').disabled=!h.length
+ by('msg').classList.toggle('hot',fail)
+ by('msg').textContent=(s.log.at(-1)||'Начни с заявки A. Посмотри, что сможет сделать B до завершения первой заявки.')+(fail?' Нарушение лимита на 6 лотов.':done?' Осталось 2 свободных лота.':'')
+ by('trace').replaceChildren(...s.log.map(v=>{let e=document.createElement('li');e.textContent=v;return e}))
+}
+by('reset').onclick=init;by('undo').onclick=()=>{if(h.length){s=JSON.parse(h.pop());paint()}}
+modes.onchange=init
+by('c0').onclick=()=>action(0);by('c1').onclick=()=>action(1)
+by('next').onclick=()=>{let i=s.log.length%2;action(can(i)?i:1-i)}
+init()
+const data=[{"scenario":"admit","workers":"1","gate":"mutex","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"255.943","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"admit","workers":"1","gate":"cas","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"255.880","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"admit","workers":"1","gate":"writer","p50_ns":"208","p99_ns":"1375","p999_ns":"2083","mops":"4.805","min_p99_ns":"1375","max_p99_ns":"1416","series":[1375,1375,1375,1375,1375,1416,1416,1416,1416]},{"scenario":"admit","workers":"2","gate":"mutex","p50_ns":"83","p99_ns":"250","p999_ns":"333","mops":"37.604","min_p99_ns":"84","max_p99_ns":"292","series":[250,292,125,292,84,292,125,292,167]},{"scenario":"admit","workers":"2","gate":"cas","p50_ns":"83","p99_ns":"125","p999_ns":"209","mops":"70.608","min_p99_ns":"125","max_p99_ns":"250","series":[250,125,125,125,209,125,125,208,250]},{"scenario":"admit","workers":"2","gate":"writer","p50_ns":"208","p99_ns":"5417","p999_ns":"8416","mops":"4.681","min_p99_ns":"5375","max_p99_ns":"5542","series":[5375,5542,5542,5375,5458,5417,5416,5417,5541]},{"scenario":"admit","workers":"4","gate":"mutex","p50_ns":"250","p99_ns":"959","p999_ns":"8584","mops":"10.688","min_p99_ns":"750","max_p99_ns":"8708","series":[875,8125,875,8250,750,8209,834,8708,959]},{"scenario":"admit","workers":"4","gate":"cas","p50_ns":"167","p99_ns":"1791","p999_ns":"44833","mops":"27.154","min_p99_ns":"917","max_p99_ns":"3583","series":[3583,1292,2666,1083,3416,1791,3125,1417,917]},{"scenario":"admit","workers":"4","gate":"writer","p50_ns":"875","p99_ns":"6625","p999_ns":"13958","mops":"3.476","min_p99_ns":"5417","max_p99_ns":"8417","series":[8417,5417,7625,6375,7709,6417,6625,6250,7167]},{"scenario":"admit","workers":"8","gate":"mutex","p50_ns":"250","p99_ns":"12625","p999_ns":"56500","mops":"13.575","min_p99_ns":"10708","max_p99_ns":"19125","series":[11125,18291,10708,18458,11291,19125,12625,18375,11500]},{"scenario":"admit","workers":"8","gate":"cas","p50_ns":"167","p99_ns":"2292","p999_ns":"43375","mops":"23.935","min_p99_ns":"1125","max_p99_ns":"4041","series":[2917,1125,4041,1750,2292,1125,3250,1167,2625]},{"scenario":"admit","workers":"8","gate":"writer","p50_ns":"1584","p99_ns":"11791","p999_ns":"21583","mops":"3.557","min_p99_ns":"10667","max_p99_ns":"16166","series":[16166,10667,12333,10834,15417,11625,11292,11791,16125]},{"scenario":"full","workers":"1","gate":"mutex","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"267.070","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"full","workers":"1","gate":"cas","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"1036.761","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"full","workers":"1","gate":"writer","p50_ns":"208","p99_ns":"1375","p999_ns":"2000","mops":"4.795","min_p99_ns":"1375","max_p99_ns":"1417","series":[1375,1375,1417,1375,1416,1416,1375,1375,1417]},{"scenario":"full","workers":"2","gate":"mutex","p50_ns":"83","p99_ns":"125","p999_ns":"333","mops":"50.731","min_p99_ns":"125","max_p99_ns":"417","series":[125,417,125,125,125,125,125,375,250]},{"scenario":"full","workers":"2","gate":"cas","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"1989.717","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"full","workers":"2","gate":"writer","p50_ns":"208","p99_ns":"5500","p999_ns":"8583","mops":"4.648","min_p99_ns":"5500","max_p99_ns":"6250","series":[5500,6250,5500,5500,5500,5500,5500,5542,5500]},{"scenario":"full","workers":"4","gate":"mutex","p50_ns":"250","p99_ns":"833","p999_ns":"4750","mops":"13.769","min_p99_ns":"667","max_p99_ns":"959","series":[833,750,833,792,959,875,792,667,917]},{"scenario":"full","workers":"4","gate":"cas","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"3590.664","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"full","workers":"4","gate":"writer","p50_ns":"875","p99_ns":"6916","p999_ns":"14417","mops":"3.452","min_p99_ns":"5791","max_p99_ns":"8916","series":[6916,5791,6791,7541,8916,6042,6667,6958,8000]},{"scenario":"full","workers":"8","gate":"mutex","p50_ns":"250","p99_ns":"10541","p999_ns":"66459","mops":"11.743","min_p99_ns":"7000","max_p99_ns":"14792","series":[14792,10541,12416,7000,12375,8417,8375,7584,12917]},{"scenario":"full","workers":"8","gate":"cas","p50_ns":"0","p99_ns":"42","p999_ns":"42","mops":"3559.770","min_p99_ns":"42","max_p99_ns":"42","series":[42,42,42,42,42,42,42,42,42]},{"scenario":"full","workers":"8","gate":"writer","p50_ns":"1584","p99_ns":"12250","p999_ns":"22916","mops":"3.331","min_p99_ns":"11041","max_p99_ns":"18250","series":[18250,11042,13667,11041,12042,15250,11875,12250,13750]}]
+let workers=4
+function chart(){
+ by('workers').replaceChildren(...[1,2,4,8].map(n=>{const b=document.createElement('button');b.textContent=n+'×';b.setAttribute('aria-pressed',String(n===workers));b.setAttribute('aria-label','Число горутин '+n);b.onclick=()=>{workers=n;chart()};return b}))
+ const rows=data.filter(a=>a.workers==workers&&a.scenario===by('case').value),v=Math.max(...rows.map(a=>+a.mops))
+ const u=n=>Number(n)===0?'*':(n/1000).toFixed(3).replace('.',','),names={mutex:'Mutex',cas:'CAS',writer:'Writer'}
+ by('bars').innerHTML=rows.map(a=>'<div class="bar"><label>'+names[a.gate]+'</label><div><i style="width:'+a.mops*100/v+'%"></i></div><b>'+a.mops.replace('.',',')+'</b></div>').join('')
+ by('delays').tBodies[0].innerHTML=rows.map(a=>'<tr><td>'+names[a.gate]+'</td><td>'+u(a.p50_ns)+'</td><td>'+u(a.p99_ns)+'</td><td>'+u(a.p999_ns)+'</td><td>'+u(a.min_p99_ns)+'–'+u(a.max_p99_ns)+'</td></tr>').join('')
+ by('allruns').innerHTML=rows.map(a=>'<p class="sub"><b>'+names[a.gate]+'</b> · '+a.series.map(u).join(' · ')+'</p>').join('')
+}
+by('case').onchange=chart; chart()
+function lang(){const en=location.hash==='#en';by('eng').hidden=!en;by('lab').hidden=en;document.querySelectorAll('.ru').forEach(e=>e.hidden=en);by('en').textContent=en?'Разбор на русском':'English article';if(en||!location.hash)window.scrollTo(0,0)}
+by('en').onclick=()=>location.hash=by('lab').hidden?'':'en';window.addEventListener('hashchange',lang);lang()
+</script></body></html>

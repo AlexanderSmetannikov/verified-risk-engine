@@ -1,0 +1,8 @@
+model,scenario,verdict,generated,distinct,depth
+naive,pair,COUNTEREXAMPLE,13,11,5
+mutex,pair,PASS,11,9,5
+cas,pair,PASS,15,10,4
+writer,pair,PASS,31,20,7
+mutex,grid,PASS,1994,1610,7
+cas,grid,PASS,5110,2924,7
+writer,grid,PASS,12434,5776,10

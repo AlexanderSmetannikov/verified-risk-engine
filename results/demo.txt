@@ -1,0 +1,9 @@
+go run ./cmd/demo
+Position 90 | Limit 100 | Two buy requests of 8 lots each
+Only naive pauses after both requests pass the check.
+gate         accepted   reserved   exposure   bound
+naive               2         16        106   BREACH
+mutex               1          8         98   OK
+cas                 1          8         98   OK
+writer              1          8         98   OK
+Exposure = position + open buy reservations. No fills were simulated.

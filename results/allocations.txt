@@ -1,0 +1,21 @@
+goos: darwin
+goarch: arm64
+pkg: example.com/verified-risk-engine/risk
+cpu: Apple M4 Pro
+BenchmarkReserve/mutex-4         	70770013	         3.943 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/mutex-4         	87962558	         3.656 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/mutex-4         	85541174	         3.642 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/mutex-4         	86799276	         3.641 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/mutex-4         	77249067	         3.666 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/cas-4           	78235364	         3.840 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/cas-4           	76213063	         3.848 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/cas-4           	76288977	         3.835 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/cas-4           	76647108	         3.834 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/cas-4           	80165674	         3.842 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/writer-4        	 1423900	       210.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/writer-4        	 1422813	       210.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/writer-4        	 1449582	       207.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/writer-4        	 1439434	       208.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReserve/writer-4        	 1435555	       209.1 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	example.com/verified-risk-engine/risk	4.773s

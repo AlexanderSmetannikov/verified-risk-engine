@@ -1,0 +1,22 @@
+Two orders passed a risk check in Go. Together they broke the limit.
+
+The account held 90 lots against a limit of 100.
+Two callers each asked to reserve 8.
+
+Both goroutines read the same 10 lots of headroom. Both reserved 8. Potential exposure reached 106.
+
+The Go race detector stayed silent.
+
+In this local experiment, every access to the shared counter was atomic. The decision to spend the remaining capacity was split across two operations.
+
+The Go test uses a barrier to reproduce the bug on every run. The TLA+ model has no barrier. TLC found the same failure in four steps.
+
+A mutex, a compare-and-swap loop and a single writer all passed the finite model checks.
+
+The benchmark had a surprise, too. With four concurrent callers, CAS handled 27.15 million approvals per second. The mutex handled 10.69 million, but initially had a lower p99 latency. In the follow-up, that latency ranking flipped. I wouldn’t pick a production design from the first chart.
+
+One question I’d bring to the next code review…
+
+Which operation gives a caller the exclusive right to spend the remaining budget?
+
+#Golang #Concurrency #FormalMethods #TradingSystems

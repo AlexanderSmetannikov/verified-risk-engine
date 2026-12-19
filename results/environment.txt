@@ -1,0 +1,3 @@
+Go go1.28rc1 | darwin/arm64 | logical CPUs 12 | GOMAXPROCS 4
+Requests/pass 1000000 | warm-up 1024 | repetitions 9 | nearest rank
+Empty timer pair p50/p99/p99.9: 0/42/42 ns (not subtracted)
