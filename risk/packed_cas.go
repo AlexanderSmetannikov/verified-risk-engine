@@ -27,13 +27,12 @@ const (
 
 // Internal per-order status encodings in the packed order word.
 const (
-	psReserving     uint64 = 0 // slot ID claimed; exposure CAS not yet committed
+	psInstalling    uint64 = 0 // slot ID claimed after exposure reservation; state word being written
 	psOpen          uint64 = 1
 	psCancelPending uint64 = 2
 	psFilled        uint64 = 3
 	psCanceled      uint64 = 4
 	psRejected      uint64 = 5
-	psSubmitFailed  uint64 = 6 // risk check failed; ID may be retried cleanly
 )
 
 func packExposure(pos, openBuy, openSell int64) uint64 {
@@ -82,19 +81,23 @@ type packedOrderSlot struct {
 }
 
 // packedCASEngine updates (pos, openBuy, openSell) in one hardware CAS instruction
-// and serializes each order's lifecycle via a second packed atomic word.
+// and serializes each accepted order's lifecycle via a second packed atomic word.
 //
-// Trade-off vs Mutex:
-//   - Pro: completely lock-free, zero allocations on hot path, high multi-core throughput.
-//   - Con: fixed pre-allocated order table capacity and MaxLong + MaxShort <= 2_097_151.
+// Rejected Submit calls never allocate or dirty slots in the order table, so a
+// rejection storm of unique order IDs cannot exhaust table capacity or degrade
+// probing. Accepted orders remain recorded for the lifetime of the session to
+// preserve ClOrdID uniqueness and late/duplicate ExecutionReport idempotency.
 type packedCASEngine struct {
-	maxLong  int64
-	maxShort int64
-	_        [112]byte // isolate read-only limits from hot atomic exposure cache line (128B on arm64)
-	exposure atomic.Uint64
-	_        [120]byte // isolate hot exposure word from order table header
-	slots    []packedOrderSlot
-	mask     uint64
+	maxLong   int64
+	maxShort  int64
+	maxOrders int64
+	_         [104]byte // isolate read-only config from hot atomic cache lines (128B on arm64)
+	exposure  atomic.Uint64
+	_         [120]byte
+	usedSlots atomic.Int64
+	_         [120]byte
+	slots     []packedOrderSlot
+	mask      uint64
 }
 
 func newPackedCASEngine(cfg Config) *packedCASEngine {
@@ -107,10 +110,11 @@ func newPackedCASEngine(cfg Config) *packedCASEngine {
 	}
 	capSlots := nextPow2(want * 2)
 	e := &packedCASEngine{
-		maxLong:  cfg.MaxLong,
-		maxShort: cfg.MaxShort,
-		slots:    make([]packedOrderSlot, capSlots),
-		mask:     uint64(capSlots - 1),
+		maxLong:   cfg.MaxLong,
+		maxShort:  cfg.MaxShort,
+		maxOrders: int64(capSlots / 2), // cap load factor at 50% for O(1) linear probing
+		slots:     make([]packedOrderSlot, capSlots),
+		mask:      uint64(capSlots - 1),
 	}
 	e.exposure.Store(packExposure(cfg.InitPos, 0, 0))
 	return e
@@ -135,69 +139,95 @@ func (e *packedCASEngine) lookupSlot(orderID uint64) *packedOrderSlot {
 	return nil
 }
 
-// claimSlot reserves a slot in psReserving state for orderID.
-// Returns nil if orderID is already active/in-flight/terminal or table is full.
-func (e *packedCASEngine) claimSlot(orderID uint64) *packedOrderSlot {
+func (e *packedCASEngine) fits(side Side, qty, pos, openBuy, openSell int64) bool {
+	if side == Buy {
+		return qty <= (e.maxLong-pos)-openBuy
+	}
+	return qty <= (pos+e.maxShort)-openSell
+}
+
+func (e *packedCASEngine) reserveTableTicket() bool {
+	for {
+		u := e.usedSlots.Load()
+		if u >= e.maxOrders {
+			return false
+		}
+		if e.usedSlots.CompareAndSwap(u, u+1) {
+			return true
+		}
+	}
+}
+
+// installAcceptedSlot inserts an order whose exposure has already been reserved.
+// Returns false only if a concurrent caller raced the exact same duplicate orderID.
+func (e *packedCASEngine) installAcceptedSlot(orderID uint64, side Side, qty int64) bool {
+	openState := packOrder(side, psOpen, qty, 0)
 	idx := hashSlot(orderID, e.mask)
 	for range len(e.slots) {
 		s := &e.slots[idx]
 		id := s.id.Load()
+		if id == orderID {
+			return false
+		}
 		if id == 0 {
 			if s.id.CompareAndSwap(0, orderID) {
-				// state is already 0 == psReserving
-				return s
+				s.state.Store(openState)
+				return true
 			}
-			id = s.id.Load()
-		}
-		if id == orderID {
-			// Allow clean retry only if a previous Submit with this ID failed risk checks.
-			for {
-				st := s.state.Load()
-				_, status, _, _ := unpackOrder(st)
-				if status != psSubmitFailed {
-					return nil
-				}
-				if s.state.CompareAndSwap(st, psReserving) {
-					return s
-				}
+			if s.id.Load() == orderID {
+				return false
 			}
 		}
 		idx = (idx + 1) & e.mask
 	}
-	return nil
+	return false
 }
 
 func (e *packedCASEngine) Submit(orderID uint64, side Side, qty int64) bool {
 	if orderID == 0 || qty <= 0 || qty > MaxPackedLimit || (side != Buy && side != Sell) {
 		return false
 	}
-	slot := e.claimSlot(orderID)
-	if slot == nil {
+	// 1. Read-only fast path: reject sequential duplicate IDs or insufficient headroom
+	// without writing to memory or invalidating shared cache lines.
+	pos0, ob0, os0 := unpackExposure(e.exposure.Load())
+	if !e.fits(side, qty, pos0, ob0, os0) {
 		return false
 	}
-	// Atomically check worst-case headroom and reserve qty on the packed exposure word.
+	if e.lookupSlot(orderID) != nil {
+		return false
+	}
+
+	// 2. Reserve capacity in the fixed-size open-addressing table (load factor <= 50%).
+	if !e.reserveTableTicket() {
+		return false
+	}
+
+	// 3. Atomically re-check worst-case headroom and commit reservation on packed exposure.
 	for {
 		oldWord := e.exposure.Load()
 		pos, openBuy, openSell := unpackExposure(oldWord)
+		if !e.fits(side, qty, pos, openBuy, openSell) {
+			e.usedSlots.Add(-1)
+			return false
+		}
 		var newWord uint64
 		if side == Buy {
-			if qty > (e.maxLong-pos)-openBuy {
-				slot.state.Store(packOrder(0, psSubmitFailed, 0, 0))
-				return false
-			}
 			newWord = packExposure(pos, openBuy+qty, openSell)
 		} else {
-			if qty > (pos+e.maxShort)-openSell {
-				slot.state.Store(packOrder(0, psSubmitFailed, 0, 0))
-				return false
-			}
 			newWord = packExposure(pos, openBuy, openSell+qty)
 		}
 		if e.exposure.CompareAndSwap(oldWord, newWord) {
-			slot.state.Store(packOrder(side, psOpen, qty, 0))
-			return true
+			break
 		}
 	}
+
+	// 4. Publish accepted order slot. Roll back only if a concurrent Submit raced the same orderID.
+	if !e.installAcceptedSlot(orderID, side, qty) {
+		e.applyExposureDelta(side, 0, qty)
+		e.usedSlots.Add(-1)
+		return false
+	}
+	return true
 }
 
 func (e *packedCASEngine) RequestCancel(orderID uint64) bool {
@@ -260,7 +290,7 @@ func (e *packedCASEngine) OnFill(orderID uint64, cumQty int64) bool {
 	for {
 		oldWord := slot.state.Load()
 		side, status, origQty, filledQty := unpackOrder(oldWord)
-		if status == psReserving || status == psSubmitFailed || status == psRejected {
+		if status == psInstalling || status == psRejected {
 			return false
 		}
 		if cumQty > origQty {
@@ -296,7 +326,7 @@ func (e *packedCASEngine) OnCancelAck(orderID uint64, finalCumQty int64) bool {
 	for {
 		oldWord := slot.state.Load()
 		side, status, origQty, filledQty := unpackOrder(oldWord)
-		if status == psReserving || status == psSubmitFailed {
+		if status == psInstalling {
 			return false
 		}
 		if finalCumQty >= origQty {
@@ -329,7 +359,7 @@ func (e *packedCASEngine) OnReject(orderID uint64) bool {
 	for {
 		oldWord := slot.state.Load()
 		side, status, origQty, filledQty := unpackOrder(oldWord)
-		if status == psReserving || status == psSubmitFailed {
+		if status == psInstalling {
 			return false
 		}
 		if status == psRejected {

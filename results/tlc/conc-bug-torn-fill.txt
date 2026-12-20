@@ -1,13 +1,13 @@
 TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
-Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 72201] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 73322] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
 Semantic processing of module Naturals
 Semantic processing of module Integers
 Semantic processing of module Sequences
 Semantic processing of module RiskConcurrency
 Linting of module RiskConcurrency
-Starting... (2026-12-20 14:09:08)
+Starting... (2026-12-20 14:47:09)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-20 14:09:08.
+Finished computing initial states: 1 distinct state generated at 2026-12-20 14:47:09.
 Error: Invariant WorstCaseBound is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -24,7 +24,7 @@ State 1: <Initial predicate>
    [side |-> "Buy", st |-> "None", orig |-> 0, filled |-> 0] >>
 /\ ring = <<>>
 
-State 2: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
+State 2: <Step line 400, col 5 to line 411, col 81 of module RiskConcurrency>
 /\ lockOwner = 0
 /\ seenExp = <<<<0, 0, 0>>, <<0, 0, 0>>>>
 /\ pos = 90
@@ -38,7 +38,7 @@ State 2: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
    [side |-> "Buy", st |-> "None", orig |-> 0, filled |-> 0] >>
 /\ ring = <<>>
 
-State 3: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
+State 3: <Step line 400, col 5 to line 411, col 81 of module RiskConcurrency>
 /\ lockOwner = 0
 /\ seenExp = <<<<0, 0, 0>>, <<0, 0, 0>>>>
 /\ pos = 90
@@ -52,7 +52,7 @@ State 3: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
    [side |-> "Buy", st |-> "None", orig |-> 0, filled |-> 0] >>
 /\ ring = <<>>
 
-State 4: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
+State 4: <Step line 400, col 5 to line 411, col 81 of module RiskConcurrency>
 /\ lockOwner = 0
 /\ seenExp = <<<<0, 0, 0>>, <<0, 0, 0>>>>
 /\ pos = 98
@@ -66,7 +66,7 @@ State 4: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
    [side |-> "Buy", st |-> "None", orig |-> 0, filled |-> 0] >>
 /\ ring = <<>>
 
-State 5: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
+State 5: <Step line 400, col 5 to line 411, col 81 of module RiskConcurrency>
 /\ lockOwner = 0
 /\ seenExp = <<<<0, 0, 0>>, <<0, 0, 0>>>>
 /\ pos = 98
@@ -82,4 +82,4 @@ State 5: <Step line 363, col 5 to line 373, col 81 of module RiskConcurrency>
 
 12 states generated, 10 distinct states found, 1 states left on queue.
 The depth of the complete state graph search is 5.
-Finished in 00s at (2026-12-20 14:09:08)
+Finished in 00s at (2026-12-20 14:47:09)

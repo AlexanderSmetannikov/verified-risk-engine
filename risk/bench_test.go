@@ -23,6 +23,7 @@ func BenchmarkLifecycleSerial(b *testing.B) {
 			defer func() { e.Close() }()
 
 			var id uint64 = 1
+			ops := 0
 			b.ReportAllocs()
 			for b.Loop() {
 				if id > tableCap {
@@ -40,6 +41,10 @@ func BenchmarkLifecycleSerial(b *testing.B) {
 					b.Fatalf("%s lifecycle failed at id=%d", kind, id)
 				}
 				id++
+				ops += 2
+			}
+			if ops > 0 {
+				b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(ops), "ns/risk-op")
 			}
 		})
 	}
@@ -85,6 +90,9 @@ func BenchmarkBatch32Serial(b *testing.B) {
 				}
 				id += ordersPer
 				e.ApplyBatch(ops, res)
+			}
+			if b.N > 0 {
+				b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*len(ops)), "ns/risk-op")
 			}
 		})
 	}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run from the repository root. Invalid specs, deadlocks, missing counterexamples,
-# and unexpected TLC errors fail the run.
+# Run from the repository root. Invalid specs, unexpected deadlocks, missing
+# counterexamples, and unexpected TLC errors fail the run.
 set -euo pipefail
 
 jar=${TLA_JAR:-tools/tla2tools.jar}
@@ -35,7 +35,7 @@ run_case() {
 
     local verdict=""
     if [ "$expect" = "COUNTEREXAMPLE" ]; then
-        [ "$code" -eq 12 ] && grep -Fq "$needle" "$tmp/log" || fail
+        [ "$code" -ne 0 ] && grep -Fq "$needle" "$tmp/log" || fail
         verdict="COUNTEREXAMPLE"
     else
         [ "$code" -eq 0 ] && grep -Fq 'Model checking completed. No error has been found.' "$tmp/log" || fail
@@ -50,19 +50,24 @@ run_case() {
 }
 
 # 1. Asynchronous exchange protocol checks (RiskProtocol.tla)
-run_case RiskProtocol proto-bug-naive-netting      COUNTEREXAMPLE 'Error: Invariant TrueExchangeBound is violated.'
-run_case RiskProtocol proto-bug-early-cancel       COUNTEREXAMPLE 'Error: Invariant TrueExchangeBound is violated.'
+run_case RiskProtocol proto-bug-naive-netting       COUNTEREXAMPLE 'Error: Invariant TrueExchangeBound is violated.'
+run_case RiskProtocol proto-bug-early-cancel        COUNTEREXAMPLE 'Error: Invariant TrueExchangeBound is violated.'
 run_case RiskProtocol proto-bug-reorder-cancel-fill COUNTEREXAMPLE 'Error: Invariant TrueExchangeBound is violated.'
-run_case RiskProtocol proto-safe-lifecycle         PASS ''
-run_case RiskProtocol proto-safe-netting           PASS ''
+run_case RiskProtocol proto-safe-lifecycle          PASS ''
+run_case RiskProtocol proto-safe-netting            PASS ''
 
-# 2. In-process multi-goroutine concurrency checks (RiskConcurrency.tla)
-run_case RiskConcurrency conc-bug-split-submit     COUNTEREXAMPLE 'Error: Invariant WorstCaseBound is violated.'
-run_case RiskConcurrency conc-bug-torn-fill        COUNTEREXAMPLE 'Error: Invariant WorstCaseBound is violated.'
-run_case RiskConcurrency conc-mutex-mixed          PASS ''
-run_case RiskConcurrency conc-packed-cas-mixed     PASS ''
-run_case RiskConcurrency conc-channel-writer-mixed PASS ''
-run_case RiskConcurrency conc-batched-writer-mixed PASS ''
+# 2. Multi-field exposure & lock-free packed-cas interleavings (RiskConcurrency.tla)
+run_case RiskConcurrency conc-bug-split-submit      COUNTEREXAMPLE 'Error: Invariant WorstCaseBound is violated.'
+run_case RiskConcurrency conc-bug-torn-fill         COUNTEREXAMPLE 'Error: Invariant WorstCaseBound is violated.'
+run_case RiskConcurrency conc-mutex-mixed           PASS ''
+run_case RiskConcurrency conc-packed-cas-mixed      PASS ''
+run_case RiskConcurrency conc-packed-cas-dup        PASS ''
+run_case RiskConcurrency conc-channel-writer-mixed  PASS ''
+run_case RiskConcurrency conc-batched-writer-mixed  PASS ''
+
+# 3. Vyukov MPSC sequence ring + consumer park/wake + waiter handoff (RingBuffer.tla)
+run_case RingBuffer ring-bug-lost-wakeup            COUNTEREXAMPLE 'Error: Deadlock reached.'
+run_case RingBuffer ring-safe-wrap                  PASS ''
 
 cp "$tmp/summary.csv" "$out/summary.csv"
 cat "$out/summary.csv"

@@ -24,8 +24,8 @@ func main() {
 		{"5. Reordered CancelAck/Fill (CancelAck(40) overtakes PartialFill(40))", "bug-reorder-cancel-fill", risk.RunReorderCancelFillWitness},
 	}
 
-	fmt.Println("Verified Pre-Trade Risk Engine — Deterministic Witness Matrix")
-	fmt.Println("All negative controls pass `go test -race` yet breach real exposure limits.")
+	fmt.Println("Pre-Trade Position-Limit Gate — Deterministic Witness Matrix")
+	fmt.Println("All five negative controls pass `go test -race` yet breach true position limits.")
 	fmt.Println()
 
 	for _, sc := range scenarios {

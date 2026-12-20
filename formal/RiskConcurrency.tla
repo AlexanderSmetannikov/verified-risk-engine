@@ -22,14 +22,16 @@ EXTENDS Integers, Sequences
 \*   "torn-fill"        : pos=90, MaxLong=100, o1=Open Buy(8); concurrent OnFill(o1,8) + Submit(o2,Buy,8)
 \*   "mixed-concurrent" : pos=0, MaxLong=4, MaxShort=4, o1=Open Buy(4);
 \*                        concurrent OnFill(o1,2) + OnCancelAck(o1,2) + Submit(o2,Buy,3) + Submit(o3,Sell,4)
+\*   "dup-submit-race"  : pos=0, MaxLong=6, MaxShort=6; two concurrent Submit(oid=1, Buy, 3) + Submit(oid=2, Buy, 3)
 
 CONSTANTS Mode, Scenario
 ASSUME /\ Mode \in {"bug-split-atomic", "mutex", "packed-cas", "channel-writer", "batched-writer"}
-       /\ Scenario \in {"split-submit", "torn-fill", "mixed-concurrent"}
+       /\ Scenario \in {"split-submit", "torn-fill", "mixed-concurrent", "dup-submit-race"}
 
-InitPos  == IF Scenario = "mixed-concurrent" THEN 0 ELSE 90
-MaxLong  == IF Scenario = "mixed-concurrent" THEN 4 ELSE 100
-MaxShort == IF Scenario = "mixed-concurrent" THEN 4 ELSE 100
+InitPos  == IF Scenario \in {"mixed-concurrent", "dup-submit-race"} THEN 0 ELSE 90
+MaxLong  == IF Scenario = "mixed-concurrent" THEN 4
+            ELSE IF Scenario = "dup-submit-race" THEN 6 ELSE 100
+MaxShort == MaxLong
 
 \* Task descriptors:
 \*   kind \in {"Submit", "Fill", "CancelAck"}
@@ -43,6 +45,10 @@ Tasks ==
     ELSE IF Scenario = "torn-fill" THEN
         << [kind |-> "Fill",   oid |-> 1, side |-> "Buy", val |-> 8],
            [kind |-> "Submit", oid |-> 2, side |-> "Buy", val |-> 8] >>
+    ELSE IF Scenario = "dup-submit-race" THEN
+        << [kind |-> "Submit", oid |-> 1, side |-> "Buy", val |-> 3],
+           [kind |-> "Submit", oid |-> 1, side |-> "Buy", val |-> 3],
+           [kind |-> "Submit", oid |-> 2, side |-> "Buy", val |-> 3] >>
     ELSE
         << [kind |-> "Fill",      oid |-> 1, side |-> "Buy",  val |-> 2],
            [kind |-> "CancelAck", oid |-> 1, side |-> "Buy",  val |-> 2],
@@ -52,12 +58,12 @@ Tasks ==
 Workers == 1..Len(Tasks)
 OrderIDs == 1..3
 
-InitOpenBuy == IF Scenario = "split-submit" THEN 0
+InitOpenBuy == IF Scenario \in {"split-submit", "dup-submit-race"} THEN 0
                ELSE IF Scenario = "torn-fill" THEN 8
                ELSE 4
 
 InitOrders ==
-    IF Scenario = "split-submit" THEN
+    IF Scenario \in {"split-submit", "dup-submit-race"} THEN
         [o \in OrderIDs |-> [st |-> "None", side |-> "Buy", orig |-> 0, filled |-> 0]]
     ELSE
         [o \in OrderIDs |->
@@ -207,19 +213,21 @@ MutexExecUnlock(w) ==
     /\ UNCHANGED <<seenExp, pendDelta, ring>>
 
 \* ---------------------------------------------------------------------------
-\* 3. PackedCAS: faithful 2-step lock-free model matching risk/packed_cas.go.
-\*    Step A (Submit): Read packed exposure -> CAS packed exposure -> publish slot.
+\* 3. PackedCAS: faithful multi-step lock-free model matching risk/packed_cas.go.
+\*    Step A (Submit): fast read-only check -> CAS packed exposure -> install slot
+\*                     (or roll back reserved exposure if concurrent duplicate oid won).
 \*    Step B (Fill/CancelAck): CAS per-order slot -> SEPARATE CAS packed exposure!
 \* ---------------------------------------------------------------------------
 CASSubmitRead(w) ==
     /\ Tasks[w].kind = "Submit"
     /\ pc[w] = "ready"
     /\ LET t == Tasks[w] IN
-       IF Fits(t.side, t.val, pos, openBuy, openSell) THEN
+       IF orders[t.oid].st = "None" /\ Fits(t.side, t.val, pos, openBuy, openSell) THEN
            /\ seenExp' = [seenExp EXCEPT ![w] = <<pos, openBuy, openSell>>]
            /\ pc'      = [pc EXCEPT ![w] = "cas_submit"]
            /\ UNCHANGED result
        ELSE
+           \* Rejected submit exits without touching orders table!
            /\ result'  = [result EXCEPT ![w] = FALSE]
            /\ pc'      = [pc EXCEPT ![w] = "done"]
            /\ UNCHANGED seenExp
@@ -244,10 +252,39 @@ CASSubmitPublish(w) ==
     /\ Tasks[w].kind = "Submit"
     /\ pc[w] = "publish_slot"
     /\ LET t == Tasks[w] IN
-       /\ orders' = [orders EXCEPT ![t.oid] = [st |-> "Open", side |-> t.side, orig |-> t.val, filled |-> 0]]
-       /\ result' = [result EXCEPT ![w] = TRUE]
-       /\ pc'     = [pc EXCEPT ![w] = "done"]
-    /\ UNCHANGED <<pos, openBuy, openSell, seenExp, pendDelta, lockOwner, ring>>
+       IF orders[t.oid].st = "None" THEN
+           /\ orders'    = [orders EXCEPT ![t.oid] = [st |-> "Open", side |-> t.side, orig |-> t.val, filled |-> 0]]
+           /\ result'    = [result EXCEPT ![w] = TRUE]
+           /\ pc'        = [pc EXCEPT ![w] = "done"]
+           /\ UNCHANGED pendDelta
+       ELSE
+           \* Concurrent caller raced the exact same duplicate orderID: roll back reserved qty.
+           /\ pendDelta' = [pendDelta EXCEPT ![w] = <<0, t.val>>]
+           /\ pc'        = [pc EXCEPT ![w] = "rollback_read"]
+           /\ UNCHANGED <<orders, result>>
+    /\ UNCHANGED <<pos, openBuy, openSell, seenExp, lockOwner, ring>>
+
+CASRollbackRead(w) ==
+    /\ pc[w] = "rollback_read"
+    /\ seenExp' = [seenExp EXCEPT ![w] = <<pos, openBuy, openSell>>]
+    /\ pc'      = [pc EXCEPT ![w] = "rollback_swap"]
+    /\ UNCHANGED <<pos, openBuy, openSell, orders, pendDelta, lockOwner, ring, result>>
+
+CASRollbackSwap(w) ==
+    /\ pc[w] = "rollback_swap"
+    /\ IF <<pos, openBuy, openSell>> = seenExp[w] THEN
+           LET t   == Tasks[w]
+               rel == pendDelta[w][2]
+           IN
+           /\ openBuy'   = IF t.side = "Buy"  THEN openBuy - rel  ELSE openBuy
+           /\ openSell'  = IF t.side = "Sell" THEN openSell - rel ELSE openSell
+           /\ pendDelta' = [pendDelta EXCEPT ![w] = <<0, 0>>]
+           /\ result'    = [result EXCEPT ![w] = FALSE]
+           /\ pc'        = [pc EXCEPT ![w] = "done"]
+       ELSE
+           /\ pc' = [pc EXCEPT ![w] = "rollback_read"]
+           /\ UNCHANGED <<openBuy, openSell, pendDelta, result>>
+    /\ UNCHANGED <<pos, orders, seenExp, lockOwner, ring>>
 
 \* Fill / CancelAck Step 1: atomic CAS on per-order packed slot claims exact delta.
 CASOrderSlot(w) ==
@@ -366,6 +403,7 @@ Step ==
             \E w \in Workers : MutexLock(w) \/ MutexExecUnlock(w)
       [] Mode = "packed-cas" ->
             \E w \in Workers : CASSubmitRead(w) \/ CASSubmitCommit(w) \/ CASSubmitPublish(w)
+                            \/ CASRollbackRead(w) \/ CASRollbackSwap(w)
                             \/ CASOrderSlot(w) \/ CASDeltaRead(w) \/ CASDeltaSwap(w)
       [] Mode = "channel-writer" ->
             \E w \in Workers : ChanOffer(w) \/ ChanHandle(w) \/ ChanRecv(w)

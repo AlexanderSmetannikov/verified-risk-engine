@@ -7,7 +7,7 @@ export JAVA_BIN ?= /opt/homebrew/opt/openjdk@21/bin/java
 else
 export JAVA_BIN ?= java
 endif
-N ?= 200000
+N ?= 400000
 REPS ?= 7
 PROCS ?= 4
 

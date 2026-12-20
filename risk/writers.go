@@ -114,24 +114,12 @@ func (e *channelWriterEngine) OnReject(orderID uint64) bool {
 	return e.call(cmd{op: opOnReject, orderID: orderID}).ok
 }
 func (e *channelWriterEngine) ApplyBatch(ops []BatchOp, results []bool) {
-	// Unbatched single-writer baseline: each operation performs its own unbuffered channel round-trip.
-	for i := range ops {
-		op := ops[i]
-		switch op.Kind {
-		case BatchSubmit:
-			results[i] = e.Submit(op.OrderID, op.Side, op.Qty)
-		case BatchRequestCancel:
-			results[i] = e.RequestCancel(op.OrderID)
-		case BatchOnFill:
-			results[i] = e.OnFill(op.OrderID, op.Qty)
-		case BatchOnCancelAck:
-			results[i] = e.OnCancelAck(op.OrderID, op.Qty)
-		case BatchOnReject:
-			results[i] = e.OnReject(op.OrderID)
-		default:
-			results[i] = false
-		}
+	if len(ops) == 0 {
+		return
 	}
+	// Fair batching comparison: send the entire batch in one channel round-trip,
+	// matching batchedWriterEngine.ApplyBatch.
+	e.call(cmd{op: opBatch, batchOps: ops, batchOut: results})
 }
 func (e *channelWriterEngine) Snapshot() Snapshot {
 	return e.call(cmd{op: opSnapshot}).snap

@@ -1,14 +1,14 @@
 TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
-Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 72181] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 73299] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
 Semantic processing of module Naturals
 Semantic processing of module Integers
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module RiskProtocol
 Linting of module RiskProtocol
-Starting... (2026-12-20 14:09:04)
+Starting... (2026-12-20 14:47:07)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-20 14:09:05.
+Finished computing initial states: 1 distinct state generated at 2026-12-20 14:47:07.
 Error: Invariant TrueExchangeBound is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -91,4 +91,4 @@ State 6: <Next line 207, col 15 to line 207, col 53 of module RiskProtocol>
 
 159 states generated, 77 distinct states found, 38 states left on queue.
 The depth of the complete state graph search is 6.
-Finished in 00s at (2026-12-20 14:09:05)
+Finished in 00s at (2026-12-20 14:47:07)

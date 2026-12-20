@@ -3,7 +3,7 @@
 === RUN   TestBenchmarkPasses
 --- PASS: TestBenchmarkPasses (0.02s)
 PASS
-ok  	example.com/verified-risk-engine/cmd/bench	0.060s
+ok  	example.com/verified-risk-engine/cmd/bench	0.280s
 ?   	example.com/verified-risk-engine/cmd/demo	[no test files]
 === RUN   TestNegativeControlWitnesses
 === RUN   TestNegativeControlWitnesses/split-atomic-submit
@@ -38,12 +38,32 @@ ok  	example.com/verified-risk-engine/cmd/bench	0.060s
 --- PASS: TestLifecycleProtocolEquivalence (0.00s)
 === RUN   TestApplyBatchEquivalence
 --- PASS: TestApplyBatchEquivalence (0.00s)
+=== RUN   TestRejectionStormDoesNotExhaustTable
+=== RUN   TestRejectionStormDoesNotExhaustTable/mutex
+=== RUN   TestRejectionStormDoesNotExhaustTable/packed-cas
+=== RUN   TestRejectionStormDoesNotExhaustTable/channel-writer
+=== RUN   TestRejectionStormDoesNotExhaustTable/batched-writer
+--- PASS: TestRejectionStormDoesNotExhaustTable (0.01s)
+    --- PASS: TestRejectionStormDoesNotExhaustTable/mutex (0.00s)
+    --- PASS: TestRejectionStormDoesNotExhaustTable/packed-cas (0.00s)
+    --- PASS: TestRejectionStormDoesNotExhaustTable/channel-writer (0.00s)
+    --- PASS: TestRejectionStormDoesNotExhaustTable/batched-writer (0.00s)
+=== RUN   TestConcurrentDuplicateOrderIDRace
+=== RUN   TestConcurrentDuplicateOrderIDRace/mutex
+=== RUN   TestConcurrentDuplicateOrderIDRace/packed-cas
+=== RUN   TestConcurrentDuplicateOrderIDRace/channel-writer
+=== RUN   TestConcurrentDuplicateOrderIDRace/batched-writer
+--- PASS: TestConcurrentDuplicateOrderIDRace (0.00s)
+    --- PASS: TestConcurrentDuplicateOrderIDRace/mutex (0.00s)
+    --- PASS: TestConcurrentDuplicateOrderIDRace/packed-cas (0.00s)
+    --- PASS: TestConcurrentDuplicateOrderIDRace/channel-writer (0.00s)
+    --- PASS: TestConcurrentDuplicateOrderIDRace/batched-writer (0.00s)
 === RUN   TestConcurrentLifecycleStress
 === RUN   TestConcurrentLifecycleStress/mutex
 === RUN   TestConcurrentLifecycleStress/packed-cas
 === RUN   TestConcurrentLifecycleStress/channel-writer
 === RUN   TestConcurrentLifecycleStress/batched-writer
---- PASS: TestConcurrentLifecycleStress (0.01s)
+--- PASS: TestConcurrentLifecycleStress (0.02s)
     --- PASS: TestConcurrentLifecycleStress/mutex (0.00s)
     --- PASS: TestConcurrentLifecycleStress/packed-cas (0.00s)
     --- PASS: TestConcurrentLifecycleStress/channel-writer (0.01s)
@@ -59,4 +79,4 @@ ok  	example.com/verified-risk-engine/cmd/bench	0.060s
     --- PASS: FuzzLifecycleEquivalence/seed#1 (0.00s)
     --- PASS: FuzzLifecycleEquivalence/seed#2 (0.00s)
 PASS
-ok  	example.com/verified-risk-engine/risk	0.063s
+ok  	example.com/verified-risk-engine/risk	0.282s

@@ -1,0 +1,206 @@
+TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 73347] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module RingBuffer
+Linting of module RingBuffer
+Starting... (2026-12-20 14:47:10)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-20 14:47:10.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ slotWaiter = <<0, 0>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 1>>
+/\ myPos = <<0, 0, 0>>
+/\ slotOccupied = <<FALSE, FALSE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"ready", "ready", "ready">>
+/\ waiterState = <<"Pending", "Pending", "Pending">>
+/\ tail = 0
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 2: <ProdClaimTicket(1) line 66, col 5 to line 72, col 55 of module RingBuffer>
+/\ slotWaiter = <<0, 0>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 1>>
+/\ myPos = <<0, 0, 0>>
+/\ slotOccupied = <<FALSE, FALSE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "ready", "ready">>
+/\ waiterState = <<"Pending", "Pending", "Pending">>
+/\ tail = 1
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 3: <ProdClaimTicket(2) line 66, col 5 to line 72, col 55 of module RingBuffer>
+/\ slotWaiter = <<0, 0>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 1>>
+/\ myPos = <<0, 1, 0>>
+/\ slotOccupied = <<FALSE, FALSE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "wait_slot", "ready">>
+/\ waiterState = <<"Pending", "Pending", "Pending">>
+/\ tail = 2
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 4: <ProdPublishSlot(2) line 76, col 5 to line 86, col 59 of module RingBuffer>
+/\ slotWaiter = <<0, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 2>>
+/\ myPos = <<0, 1, 0>>
+/\ slotOccupied = <<FALSE, TRUE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "check_wake", "ready">>
+/\ waiterState = <<"Pending", "Pending", "Pending">>
+/\ tail = 2
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 5: <ProdNotifyWake(2) line 90, col 5 to line 94, col 74 of module RingBuffer>
+/\ slotWaiter = <<0, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 2>>
+/\ myPos = <<0, 1, 0>>
+/\ slotOccupied = <<FALSE, TRUE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "spin_or_park", "ready">>
+/\ waiterState = <<"Pending", "Pending", "Pending">>
+/\ tail = 2
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 6: <ProdParkOnWaiter(2) line 106, col 5 to line 114, col 70 of module RingBuffer>
+/\ slotWaiter = <<0, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 2>>
+/\ myPos = <<0, 1, 0>>
+/\ slotOccupied = <<FALSE, TRUE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "wait_ch", "ready">>
+/\ waiterState = <<"Pending", "Parked", "Pending">>
+/\ tail = 2
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 7: <ProdClaimTicket(3) line 66, col 5 to line 72, col 55 of module RingBuffer>
+/\ slotWaiter = <<0, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<FALSE, TRUE>>
+/\ closed = 0
+/\ consPC = "poll"
+/\ prodPC = <<"wait_slot", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Pending", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 8: <ConsObserveEmpty line 146, col 5 to line 154, col 83 of module RingBuffer>
+/\ slotWaiter = <<0, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<0, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<FALSE, TRUE>>
+/\ closed = 0
+/\ consPC = "set_sleeping"
+/\ prodPC = <<"wait_slot", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Pending", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 9: <ProdPublishSlot(1) line 76, col 5 to line 86, col 59 of module RingBuffer>
+/\ slotWaiter = <<1, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<1, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<TRUE, TRUE>>
+/\ closed = 0
+/\ consPC = "set_sleeping"
+/\ prodPC = <<"check_wake", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Pending", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 10: <ProdNotifyWake(1) line 90, col 5 to line 94, col 74 of module RingBuffer>
+/\ slotWaiter = <<1, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<1, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<TRUE, TRUE>>
+/\ closed = 0
+/\ consPC = "set_sleeping"
+/\ prodPC = <<"spin_or_park", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Pending", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 11: <ProdParkOnWaiter(1) line 106, col 5 to line 114, col 70 of module RingBuffer>
+/\ slotWaiter = <<1, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<1, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<TRUE, TRUE>>
+/\ closed = 0
+/\ consPC = "set_sleeping"
+/\ prodPC = <<"wait_ch", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Parked", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 0
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+State 12: <ConsSetSleeping line 168, col 5 to line 172, col 75 of module RingBuffer>
+/\ slotWaiter = <<1, 2>>
+/\ replied = <<FALSE, FALSE, FALSE>>
+/\ slotSeq = <<1, 2>>
+/\ myPos = <<0, 1, 2>>
+/\ slotOccupied = <<TRUE, TRUE>>
+/\ closed = 0
+/\ consPC = "parked"
+/\ prodPC = <<"wait_ch", "wait_ch", "wait_slot">>
+/\ waiterState = <<"Parked", "Parked", "Pending">>
+/\ tail = 3
+/\ sleeping = 1
+/\ waiterCh = <<FALSE, FALSE, FALSE>>
+/\ head = 0
+/\ wakeSig = FALSE
+
+9170 states generated, 3343 distinct states found, 729 states left on queue.
+The depth of the complete state graph search is 13.
+Finished in 00s at (2026-12-20 14:47:11)

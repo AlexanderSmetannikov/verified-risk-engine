@@ -1,17 +1,23 @@
-// Package risk implements a pre-trade single-instrument position risk engine.
+// Package risk implements a single-instrument pre-trade position-limit gate.
 //
-// An engine enforces worst-case long and short exposure bounds across the full
-// order lifecycle (Submit, RequestCancel, OnFill, OnCancelAck, OnReject) under
-// concurrent callers and asynchronous, duplicating, or reordered exchange reports:
+// A gate enforces worst-case long and short position bounds across an order's
+// asynchronous lifecycle (Submit, RequestCancel, OnFill, OnCancelAck, OnReject)
+// under concurrent callers and duplicating or reordered exchange reports:
 //
 //	WorstLong  = Pos + OpenBuy  <= MaxLong
 //	WorstShort = Pos - OpenSell >= -MaxShort
 //
-// Four verified concurrency architectures implement the exact same Engine contract:
-//   - Mutex:         sync.Mutex protecting arbitrary int64 limits and dynamic order table
-//   - PackedCAS:     lock-free bit-packed uint64 exposure + lock-free packed order table
-//   - ChannelWriter: single-owner goroutine over an unbuffered Go channel (baseline actor)
-//   - BatchedWriter: single-owner goroutine over a lock-free Vyukov MPSC ring buffer with batching
+// Accepted orders remain recorded for the session epoch to enforce ClOrdID
+// uniqueness and idempotency of late or duplicate execution reports; rejected
+// Submit attempts consume zero order-table slots. Price collars, notional/margin
+// checks, order amend/replace, multi-instrument netting, and crash recovery are
+// outside the scope of this component.
+//
+// Four concurrency designs implement the same Engine interface:
+//   - Mutex:         sync.Mutex protecting full int64 limits and dynamic order table
+//   - PackedCAS:     lock-free bit-packed uint64 exposure + bounded lock-free order table
+//   - ChannelWriter: single-owner goroutine over an unbuffered Go channel
+//   - BatchedWriter: single-owner goroutine over a lock-free Vyukov MPSC ring buffer
 //
 // Separate negative-control implementations in bugs.go intentionally omit one
 // safety rule each; all pass `go test -race` while breaching exposure limits.

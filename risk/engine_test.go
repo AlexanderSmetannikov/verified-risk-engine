@@ -271,6 +271,91 @@ func TestApplyBatchEquivalence(t *testing.T) {
 	}
 }
 
+func TestRejectionStormDoesNotExhaustTable(t *testing.T) {
+	for _, kind := range risk.SafeKinds {
+		t.Run(kind, func(t *testing.T) {
+			// Tiny MaxOrders=16 table (32 physical slots in packed-cas, capped at 16 accepted).
+			e := risk.New(kind, risk.Config{InitPos: 9, MaxLong: 10, MaxShort: 10, MaxOrders: 16})
+			defer e.Close()
+
+			// 1. Concurrent race for 1 lot of Buy headroom across 64 unique order IDs:
+			// 1 must succeed, 63 must fail without leaking table tickets or slots.
+			var accepted atomic.Int64
+			var wg sync.WaitGroup
+			start := make(chan struct{})
+			for i := range 64 {
+				id := uint64(i + 1)
+				wg.Go(func() {
+					<-start
+					if e.Submit(id, risk.Buy, 1) {
+						accepted.Add(1)
+					}
+				})
+			}
+			close(start)
+			wg.Wait()
+			if accepted.Load() != 1 {
+				t.Fatalf("%s: accepted %d Buy orders, want 1", kind, accepted.Load())
+			}
+
+			// 2. Flood 5,000 more rejected unique Buy IDs at the limit.
+			for id := uint64(100); id < 5100; id++ {
+				if e.Submit(id, risk.Buy, 1) {
+					t.Fatalf("%s: unexpectedly accepted Buy id=%d at limit", kind, id)
+				}
+			}
+
+			// 3. All 15 remaining table slots must still be usable for fitting Sell orders!
+			for k := range 15 {
+				sellID := uint64(10000 + k)
+				if !e.Submit(sellID, risk.Sell, 1) {
+					t.Fatalf("%s: fitting Sell #%d (id=%d) rejected after Buy rejection storm", kind, k+1, sellID)
+				}
+			}
+
+			snap := e.Snapshot()
+			if snap.Pos != 9 || snap.OpenBuy != 1 || snap.OpenSell != 15 {
+				t.Fatalf("%s: unexpected snapshot %+v", kind, snap)
+			}
+		})
+	}
+}
+
+func TestConcurrentDuplicateOrderIDRace(t *testing.T) {
+	for _, kind := range risk.SafeKinds {
+		t.Run(kind, func(t *testing.T) {
+			e := risk.New(kind, risk.Config{InitPos: 0, MaxLong: 100, MaxShort: 100, MaxOrders: 32})
+			defer e.Close()
+
+			for round := range 20 {
+				dupID := uint64(round + 1)
+				var wins atomic.Int64
+				var wg sync.WaitGroup
+				start := make(chan struct{})
+				for range 8 {
+					wg.Go(func() {
+						<-start
+						if e.Submit(dupID, risk.Buy, 3) {
+							wins.Add(1)
+						}
+					})
+				}
+				close(start)
+				wg.Wait()
+				if wins.Load() != 1 {
+					t.Fatalf("%s round %d: duplicate ID accepted %d times, want 1", kind, round, wins.Load())
+				}
+			}
+
+			// Exactly 20 distinct orders of 3 lots each = 60 openBuy, zero leaked reservation.
+			snap := e.Snapshot()
+			if snap.OpenBuy != 60 || snap.Pos != 0 {
+				t.Fatalf("%s: accounting drift after duplicate-ID races: %+v", kind, snap)
+			}
+		})
+	}
+}
+
 func TestConcurrentLifecycleStress(t *testing.T) {
 	const (
 		workers      = 16

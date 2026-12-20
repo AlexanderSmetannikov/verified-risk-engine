@@ -8,5 +8,8 @@ RiskConcurrency,conc-bug-split-submit,COUNTEREXAMPLE,13,11,5
 RiskConcurrency,conc-bug-torn-fill,COUNTEREXAMPLE,12,10,5
 RiskConcurrency,conc-mutex-mixed,PASS,66,48,9
 RiskConcurrency,conc-packed-cas-mixed,PASS,991,416,11
+RiskConcurrency,conc-packed-cas-dup,PASS,518,280,12
 RiskConcurrency,conc-channel-writer-mixed,PASS,770,256,13
 RiskConcurrency,conc-batched-writer-mixed,PASS,938,393,13
+RingBuffer,ring-bug-lost-wakeup,COUNTEREXAMPLE,9170,3343,13
+RingBuffer,ring-safe-wrap,PASS,40564,11254,23

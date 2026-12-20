@@ -1,5 +1,5 @@
-Verified Pre-Trade Risk Engine — Deterministic Witness Matrix
-All negative controls pass `go test -race` yet breach real exposure limits.
+Pre-Trade Position-Limit Gate — Deterministic Witness Matrix
+All five negative controls pass `go test -race` yet breach true position limits.
 
 1. Split-Atomic Submit (InitPos=90, Limit=100, 2x Buy 8)
   engine                    exchPos   engPos  worstLong    limit   verdict

@@ -1,22 +1,27 @@
-Two orders passed a risk check in Go. Together they broke the limit.
+Five pre-trade risk bugs in Go passed `go test -race`.
+Three of them held a `sync.Mutex` on every single call.
 
-The account held 90 lots against a limit of 100.
-Two callers each asked to reserve 8.
+I built a small pre-trade position-limit gate (`Buy`/`Sell`, partial fills, cancel requests, reordered execution reports) to test where Go's race detector stops and formal model checking begins.
 
-Both goroutines read the same 10 lots of headroom. Both reserved 8. Potential exposure reached 106.
+Five failures breached the 100-lot position limit with zero data races:
 
-The Go race detector stayed silent.
+1. Split atomic check + add on `Submit` -> exposure hit 106.
+2. Split atomic `OnFill` (`openBuy` decremented before `pos` rose) -> a concurrent `Submit` slipped into the gap -> 106.
+3. Naive open-order netting (`pos + openBuy - openSell`) under a mutex -> buys filled while the resting sell didn't -> 160.
+4. Releasing headroom on `CancelRequest` instead of `CancelAck` under a mutex -> an in-flight fill beat the cancel at the exchange -> 160.
+5. `CancelAck` overtaking `PartialFill` on the network without reconciling `finalCumQty` -> 120.
 
-In this local experiment, every access to the shared counter was atomic. The decision to spend the remaining capacity was split across two operations.
+Go's race detector checks unsynchronized memory accesses. Bugs 1–2 used valid atomics; bugs 3–5 were serialized behind a mutex. None of them broke Go's memory model. All five broke the trading rule.
 
-The Go test uses a barrier to reproduce the bug on every run. The TLA+ model has no barrier. TLC found the same failure in four steps.
+Modeling the exchange protocol, a two-step bit-packed `uint64` CAS gate, and a Vyukov MPSC ring buffer in TLA+ caught all five breaches — plus a 13-step lost-wakeup deadlock when a sleeping ring consumer skipped its post-flag recheck.
 
-A mutex, a compare-and-swap loop and a single writer all passed the finite model checks.
+Benchmarking four repairs (`sync.Mutex`, bit-packed lock-free CAS, unbuffered Go `chan` writer, and Vyukov MPSC ring writer) produced two humbling lessons too:
 
-The benchmark had a surprise, too. With four concurrent callers, CAS handled 27.15 million approvals per second. The mutex handled 10.69 million, but initially had a lower p99 latency. In the follow-up, that latency ranking flipped. I wouldn’t pick a production design from the first chart.
+- Once both single-writer designs batched 32 ops per message fairly, an idiomatic Go `chan` (49.2 Mops/s) nearly matched the custom lock-free MPSC ring (45.7–50.2 Mops/s). Batching mattered far more than replacing `chan`.
+- Adding slot-leak protection against rejection storms let `sync.Mutex` slightly beat lock-free CAS in 4-core throughput (13.1 vs 11.1 Mops/s), while CAS kept 3.9x lower p99 (2.0 vs 7.8 µs).
 
-One question I’d bring to the next code review…
+One question I now bring to order-lifecycle code reviews:
 
-Which operation gives a caller the exclusive right to spend the remaining budget?
+What happens in your risk state if `CancelAck` arrives over the wire before an earlier `PartialFill`?
 
-#Golang #Concurrency #FormalMethods #TradingSystems
+#Golang #Concurrency #FormalMethods #TLAPlus #TradingSystems

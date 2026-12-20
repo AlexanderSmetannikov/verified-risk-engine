@@ -1,130 +1,114 @@
-# Verified Risk Engine
+# Verified Risk Engine — Pre-Trade Position-Limit Gate
 
-**A formally checked, multi-architecture pre-trade position risk engine in Go and TLA+.**
+**Five pre-trade risk bugs in Go that pass `go test -race`, three TLA+ models that catch them, and a fair measurement of four concurrency designs.**
 
-This repository models and benchmarks a single-instrument pre-trade risk gate across the full asynchronous order lifecycle (`Submit`, `RequestCancel`, `OnFill`, `OnCancelAck`, `OnReject`) for both **Buy** and **Sell** orders under concurrent callers and reordering, duplicating exchange execution reports.
+This repository is a self-contained Go and TLA+ study of a single-instrument **pre-trade position-limit gate** across an asynchronous order lifecycle (`Submit`, `RequestCancel`, `OnFill`, `OnCancelAck`, `OnReject`) for **Buy** and **Sell** orders under concurrent callers and reordered, duplicated exchange execution reports.
 
-It pairs:
-- **Five real-world negative-control bugs** (split-atomic submit, torn multi-field fill, naive open-order netting, premature cancel release, and `CancelAck` overtaking `PartialFill`) — **all of which pass `go test -race` cleanly while breaching true exchange position limits**.
-- **Two TLA+ specifications** checked exhaustively with TLC ([RiskProtocol.tla](formal/RiskProtocol.tla) and [RiskConcurrency.tla](formal/RiskConcurrency.tla)): 5 minimal counterexamples + 6 exhaustive safety passes up to 34,974 generated states.
-- **Four zero-allocation verified Go concurrency architectures** implementing the identical `risk.Engine` contract:
-  1. `mutex` — `sync.Mutex` over full `int64` limits and a flat open-addressed order table.
-  2. `packed-cas` — lock-free bit-packed `atomic.Uint64` `(pos, openBuy, openSell)` exposure word + lock-free packed per-order slots (21-bit lot bounds, fixed pre-allocated table).
-  3. `channel-writer` — idiomatic single-owner goroutine over an unbuffered Go channel (unbatched actor baseline).
-  4. `batched-writer` — single-owner goroutine over a 128-byte-padded lock-free Vyukov MPSC ring buffer with batch draining and `ApplyBatch` frame support.
+[Interactive walkthrough (RU / EN)](publication/lab.html) · [Technical article](publication/article.md) · [LinkedIn post](publication/linkedin.txt) · [Seven-page carousel PDF](publication/race-free-go.pdf)
 
-The experiment is offline and self-contained with zero third-party Go module dependencies.
+### Scope & Non-Goals
+This component models **position-limit reservation and execution-report reconciliation** (`[-MaxShort, +MaxLong]`). A full production pre-trade risk engine also requires price collars, notional/margin checks, max-order-size limits, `OrderCancelReplaceRequest` (amend) transitions, multi-instrument portfolio netting, kill switches, and persistent crash recovery — none of which are claimed here.
 
-## Core Safety Invariants
+Likewise, "verified" refers strictly to **finite-state TLC model checking of the abstract protocol and synchronization designs** ([formal/](formal/)), complemented by differential fuzzing, linearizability checks, rejection-storm tests, and `-race` in Go ([risk/engine_test.go](risk/engine_test.go)) — not a mechanized refinement proof of compiled Go binaries.
 
-An account tracks signed filled net position `pos` and remaining open quantities `openBuy >= 0`, `openSell >= 0` within immutable limits `[-MaxShort, +MaxLong]`. Open buys and sells **never** net against each other because either side may fill while the opposite side rests unfilled:
+## Core Domain Rules
+
+An account tracks signed filled position `pos` and remaining open quantities `openBuy >= 0`, `openSell >= 0`. Open buys and open sells never offset each other because one side can fill while the opposite side rests unfilled on the book:
 
 ```text
 WorstLong  = pos + openBuy  <= MaxLong
 WorstShort = pos - openSell >= -MaxShort
 ```
 
-Protocol rules enforced across asynchronous, duplicating, and reordered exchange reports:
-1. **`RequestCancel` never releases risk headroom.** Capacity is freed only when the exchange confirms cancellation via `OnCancelAck`.
-2. **`OnFill(orderID, cumQty)` uses cumulative high-water-mark fills (FIX `CumQty`).** Duplicate or stale out-of-order fill reports (`cumQty <= filledQty`) are idempotent no-ops.
-3. **`OnCancelAck(orderID, finalCumQty)` reconciles unseen fills atomically.** If `CancelAck(40)` overtakes a delayed `PartialFill(40)` on the network, `OnCancelAck` folds the missing `40` lots into `pos` before releasing only the true canceled remainder (`origQty - 40`), and the late `PartialFill(40)` becomes an idempotent no-op.
-4. **Coupled multi-field updates are atomic.** Updating `pos` and `openBuy` across two separate `atomic.Int64` counters creates a race-detector-clean window that either breaches `WorstLong` (decrement `openBuy` first) or causes transient limit violations / false refusals (increment `pos` first).
+Four protocol rules keep local risk state conservative even when exchange execution reports are delayed, duplicated, or delivered out of order:
+1. **`RequestCancel` never frees risk headroom.** Capacity is released only when `OnCancelAck` confirms cancellation from the exchange.
+2. **`OnFill(orderID, cumQty)` tracks a cumulative high-water mark (FIX `CumQty`).** Duplicate or stale out-of-order fills (`cumQty <= filledQty`) are idempotent no-ops.
+3. **`OnCancelAck(orderID, finalCumQty)` reconciles unseen fills before releasing canceled remainder.** If `CancelAck(finalCumQty=40)` overtakes `PartialFill(40)` on the network, `pos` advances by `40` immediately and only `origQty - 40` leaves `openBuy`/`openSell`; the late `PartialFill(40)` is then ignored.
+4. **Coupled fields transition atomically, and rejected submits do not dirty the order table.** Accepted orders remain recorded for the session epoch (for `ClOrdID` uniqueness and late-report idempotency), while rejected `Submit` calls consume zero table slots.
 
-## Run the Experiment
+## Run Locally
 
-Requires Go 1.25+ and Make. `make verify` additionally requires Java (tested with OpenJDK 21), Bash, and [TLC v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) (downloaded automatically with SHA-256 verification on first run, or pass `TLA_JAR=/absolute/path/to/tla2tools.jar` offline).
+Requires Go 1.25+ and Make (zero third-party Go dependencies). `make verify` additionally uses Java (tested with OpenJDK 21), Bash, and [TLC v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) (auto-downloaded with SHA-256 check on first use, or supply `TLA_JAR=/path/to/tla2tools.jar`).
 
 ```sh
-make test             # go vet + unit, equivalence, 16-worker stress, and linearizability tests
-make demonstrate-bug  # 5 deterministic negative-control witnesses vs all 4 verified engines
+make test             # go vet + unit, rejection-storm, 16-worker stress, and linearizability tests
+make demonstrate-bug  # 5 deterministic negative-control witnesses vs 4 safe implementations
 make race             # full test suite under Go race detector (-race stays silent on all 5 bugs)
-make fuzz             # fuzz behavioral equivalence across all 4 engines
-make verify           # 11 deterministic TLC model-checking runs (5 counterexamples + 6 exhaustive passes)
-make benchmark        # 3 workloads x 4 engines x 4 worker counts + serial allocation benchmarks
+make fuzz             # differential fuzzing across all 4 safe implementations
+make verify           # 14 deterministic TLC runs across 3 TLA+ modules
+make benchmark        # 3 workloads x 4 engines x 4 caller counts + serial allocation checks
 ```
 
-Replays write to `out/` by default; the recorded reference snapshot lives in [results/](results/).
+Replays write to `out/` by default; recorded reference outputs live in [results/](results/).
 
 ## Five Bugs That Pass `go test -race`
 
-Run `make demonstrate-bug` (recorded in [results/demo.txt](results/demo.txt)):
+Run `make demonstrate-bug` ([results/demo.txt](results/demo.txt)):
 
-| # | Bug (negative control) | Failure mechanism | Buggy `exchPos` / `worstLong` (limit 100) | All 4 verified engines | TLC depth |
+| # | Negative control | Defect | Buggy `exchPos` / `worstLong` (limit 100) | All 4 repaired gates | TLC depth |
 |---|---|---|---:|---:|---:|
 | 1 | `bug-split-atomic` (submit) | `atomic.Load` check separated from `atomic.Add` | **106** | 98 (`OK`) | 5 |
 | 2 | `bug-split-atomic` (torn fill) | `OnFill` decrements `openBuy` before incrementing `pos` | **106** | 98 (`OK`) | 5 |
-| 3 | `bug-naive-netting` | Checks `pos + openBuy - openSell` instead of side worst-case | **160** | 80 (`OK`) | 6 |
-| 4 | `bug-early-cancel` | Frees headroom on `RequestCancel`; fill beats cancel at exchange | **160** | 80 (`OK`) | 6 |
+| 3 | `bug-naive-netting` | Checks `pos + openBuy - openSell`; resting sell never fills | **160** | 80 (`OK`) | 6 |
+| 4 | `bug-early-cancel` | Frees headroom on `RequestCancel`; in-flight fill wins at exchange | **160** | 80 (`OK`) | 6 |
 | 5 | `bug-reorder-cancel-fill` | `CancelAck` overtakes `PartialFill` and ignores `finalCumQty` | **120** | 40 (`OK`) | 7 |
 
-## Formal Verification Summary (TLA+ / TLC)
+Bugs 3–5 hold a `sync.Mutex` around every operation: they are pure domain-protocol races with zero memory unsynchronization.
 
-See [formal/README.md](formal/README.md) and [results/tlc/summary.csv](results/tlc/summary.csv).
+## What TLA+ Checks (14 Configurations Across 3 Modules)
 
-| Module | Configuration | Verdict | Generated states | Distinct states | Depth |
-|---|---|---|---:|---:|---:|
-| `RiskProtocol` | `proto-bug-naive-netting` | `COUNTEREXAMPLE` | 670 | 290 | 6 |
-| `RiskProtocol` | `proto-bug-early-cancel` | `COUNTEREXAMPLE` | 159 | 77 | 6 |
-| `RiskProtocol` | `proto-bug-reorder-cancel-fill` | `COUNTEREXAMPLE` | 206 | 82 | 7 |
-| `RiskProtocol` | `proto-safe-lifecycle` | `PASS` | 19,326 | 3,926 | 11 |
-| `RiskProtocol` | `proto-safe-netting` | `PASS` | 34,974 | 5,195 | 15 |
-| `RiskConcurrency` | `conc-bug-split-submit` | `COUNTEREXAMPLE` | 13 | 11 | 5 |
-| `RiskConcurrency` | `conc-bug-torn-fill` | `COUNTEREXAMPLE` | 12 | 10 | 5 |
-| `RiskConcurrency` | `conc-mutex-mixed` | `PASS` | 66 | 48 | 9 |
-| `RiskConcurrency` | `conc-packed-cas-mixed` | `PASS` | 991 | 416 | 11 |
-| `RiskConcurrency` | `conc-channel-writer-mixed` | `PASS` | 770 | 256 | 13 |
-| `RiskConcurrency` | `conc-batched-writer-mixed` | `PASS` | 938 | 393 | 13 |
+See [formal/README.md](formal/README.md) and [results/tlc/summary.csv](results/tlc/summary.csv):
 
-In particular, `conc-packed-cas-mixed` models the **two separate CAS steps** of [risk/packed_cas.go](risk/packed_cas.go) (per-order slot CAS followed by packed exposure CAS) and verifies that `WorstCaseBound` and `QuiescentAccounting` hold across every interleaving where `OnCancelAck`, `Submit(Buy)`, and `Submit(Sell)` execute between the two CAS instructions.
+| Module | Configuration | Verdict | Generated | Distinct | Depth | What it checks |
+|---|---|---|---:|---:|---:|---|
+| `RiskProtocol` | `proto-bug-naive-netting` | `COUNTEREXAMPLE` | 670 | 290 | 6 | Open-sell netting breach (`exchPos > MaxLong`) |
+| `RiskProtocol` | `proto-bug-early-cancel` | `COUNTEREXAMPLE` | 159 | 77 | 6 | Cancel-request release breach |
+| `RiskProtocol` | `proto-bug-reorder-cancel-fill` | `COUNTEREXAMPLE` | 206 | 82 | 7 | `CancelAck` overtaking `PartialFill` |
+| `RiskProtocol` | `proto-safe-lifecycle` | `PASS` | 19,326 | 3,926 | 11 | 16 `{Buy,Sell}×{1,2}` inputs, reordering & duplicates |
+| `RiskProtocol` | `proto-safe-netting` | `PASS` | 34,974 | 5,195 | 15 | 3-order `Buy/Sell/Buy` lifecycle + `QuiescentSync` |
+| `RiskConcurrency` | `conc-bug-split-submit` | `COUNTEREXAMPLE` | 13 | 11 | 5 | Split atomic load + add |
+| `RiskConcurrency` | `conc-bug-torn-fill` | `COUNTEREXAMPLE` | 12 | 10 | 5 | Split multi-field `OnFill` across `openBuy` and `pos` |
+| `RiskConcurrency` | `conc-packed-cas-mixed` | `PASS` | 991 | 416 | 11 | Two-step slot CAS → exposure CAS interleavings |
+| `RiskConcurrency` | `conc-packed-cas-dup` | `PASS` | 518 | 280 | 12 | Duplicate-`orderID` reservation rollback |
+| `RiskConcurrency` | `conc-{mutex,channel,batched}-mixed` | `PASS` | 66–938 | 48–393 | 9–13 | Serialized `ExecTask` baseline checks |
+| `RingBuffer` | `ring-bug-lost-wakeup` | `COUNTEREXAMPLE` | 9,170 | 3,343 | 13 | Missing post-`sleeping:=1` recheck causes deadlock |
+| `RingBuffer` | `ring-safe-wrap` | `PASS` | 40,564 | 11,254 | 23 | Vyukov sequence wrap-around, 3-state waiter, `Close()` |
 
-## Benchmark Results (Apple M4 Pro, Go 1.25.6, `GOMAXPROCS=4`)
+## Four Concurrency Designs & Measured Trade-Offs
 
-All four engines share the same flat open-addressed order table layout (comparing synchronization rather than Go `map` hashing) and report **`0 B/op, 0 allocs/op`** in steady-state serial benchmarks ([results/allocations.txt](results/allocations.txt)). Medians across 7 repetitions of 200,000 logical risk ops per pass ([results/summary.csv](results/summary.csv)):
+All four implementations share the same flat open-addressed order table layout and allocate `0 B/op, 0 allocs/op` in steady-state serial benchmarks ([results/allocations.txt](results/allocations.txt)). Recorded on Apple M4 Pro, Go `go1.25.6`, `GOMAXPROCS=4`, 7 repetitions of 400,000 logical risk ops per pass ([results/summary.csv](results/summary.csv)):
 
-### 1. Unbatched Full Order Lifecycle (`Submit + PartialFill + CancelAck`, 4 & 8 callers)
-| Callers | Engine | Mops/s | p50 | p99 | p99.9 | max |
-|---:|---|---:|---:|---:|---:|---:|
-| 4 | `packed-cas` | **20.091** | 0.29 µs | **2.08 µs** | 13.25 µs | 479 µs |
-| 4 | `mutex` | 10.141 | 0.17 µs | 7.25 µs | 19.54 µs | 147 µs |
-| 4 | `batched-writer` | 3.218 | 1.21 µs | 6.04 µs | **10.04 µs** | **31 µs** |
-| 4 | `channel-writer` | 2.489 | 0.88 µs | 11.96 µs | 19.46 µs | 57 µs |
-| 8 | `packed-cas` | **17.288** | 0.29 µs | **2.63 µs** | 12.33 µs | **10,888 µs (10.9 ms)** |
-| 8 | `mutex` | 10.640 | 0.21 µs | 17.04 µs | 42.92 µs | 117 µs |
-| 8 | `batched-writer` | 4.066 | 2.00 µs | 6.96 µs | **11.29 µs** | **28 µs** |
-| 8 | `channel-writer` | 2.704 | 1.79 µs | 14.71 µs | 25.04 µs | 62 µs |
+### 1. Unbatched Full Lifecycle (`Submit + PartialFill + CancelAck`)
+| Callers | `mutex` Mops/s (p99) | `packed-cas` Mops/s (p99) | `channel-writer` Mops/s (p99) | `batched-writer` Mops/s (p99) |
+|---:|---:|---:|---:|---:|
+| 1 | 81.91 (`0.13 µs`) | 96.31 (`0.13 µs`) | 2.84 (`4.75 µs`) | 1.98 (`5.67 µs`) |
+| 2 | 31.53 (`0.63 µs`) | 38.64 (`0.21 µs`) | 3.24 (`6.50 µs`) | 2.88 (`5.29 µs`) |
+| 4 | 13.12 (`7.79 µs`) | 11.11 (`2.00 µs`) | 2.59 (`9.71 µs`) | 3.24 (`6.25 µs`) |
+| 8 *(oversubscribed)* | 10.65 (`18.58 µs`) | 11.13 (`2.13 µs`, max `3.76 ms`) | 2.68 (`14.96 µs`) | 4.16 (`6.92 µs`) |
 
-### 2. Gateway Burst Framing (`ApplyBatch`, 32 mixed lifecycle ops/call, 4 & 8 callers)
-| Callers | Engine | Mops/s | Batch p50 | Batch p99 | Batch p99.9 | Batch max |
-|---:|---|---:|---:|---:|---:|---:|
-| 4 | `mutex` | **85.636** | 0.29 µs | 26.63 µs | 75.38 µs | 126 µs |
-| 4 | `batched-writer` | **52.161** | 2.38 µs | **6.38 µs** | **12.63 µs** | **19.5 µs** |
-| 4 | `packed-cas` | 11.420 | 8.67 µs | 31.92 µs | 86.38 µs | 241 µs |
-| 4 | `channel-writer` | 2.636 | 45.58 µs | 96.96 µs | 130.00 µs | 162 µs |
-| 8 | `mutex` | **80.481** | 0.46 µs | 71.00 µs | 173.17 µs | 287 µs |
-| 8 | `batched-writer` | **62.175** | 3.71 µs | **8.33 µs** | **17.04 µs** | **19.4 µs** |
-| 8 | `packed-cas` | 14.717 | 6.08 µs | 40.13 µs | 100.92 µs | 142 µs |
-| 8 | `channel-writer` | 2.673 | 101.42 µs | 209.96 µs | 253.71 µs | 296 µs |
+### 2. Fair 32-Op Batch Framing (`ApplyBatch`, 1 round-trip per 32 ops in both writers)
+| Callers | `mutex` Mops/s (batch p99) | `packed-cas` Mops/s (batch p99) | `channel-writer` Mops/s (batch p99) | `batched-writer` Mops/s (batch p99) |
+|---:|---:|---:|---:|---:|
+| 1 | 84.63 (`0.63 µs`) | 91.68 (`0.71 µs`) | 37.77 (`5.67 µs`) | 28.71 (`6.54 µs`) |
+| 4 | 70.64 (`47.33 µs`) | 9.28 (`27.96 µs`) | 49.24 (`9.67 µs`) | 45.65 (`7.25 µs`) |
+| 8 *(oversubscribed)* | 65.09 (`112.54 µs`) | 9.26 (`32.67 µs`) | 47.33 (`13.75 µs`) | 50.23 (`10.00 µs`) |
 
-### 3. At-Limit Refusal (`reject`, 8 callers)
-- `packed-cas`: **661.341 Mops/s**, `p99 = 0.042 µs` (pure read-only shared cache line `atomic.Load()`).
-- `mutex`: `13.942 Mops/s`, `p99 = 12.67 µs` (exclusive lock required even on refusal).
-- `batched-writer`: `4.178 Mops/s`, `p99 = 6.63 µs`; `channel-writer`: `2.886 Mops/s`, `p99 = 14.33 µs`.
+### 3. At-Limit Fast Refusal (`reject`, 4 callers)
+- `packed-cas`: `2,262.55 Mops/s` (`p99 = 0.042 µs`) — exits after one read-only shared cache-line `atomic.Load()` without probing the order table.
+- `mutex`: `17.52 Mops/s` (`p99 = 0.54 µs`); `batched-writer`: `3.48 Mops/s`; `channel-writer`: `2.94 Mops/s`.
 
-### Architectural Takeaway
-Each architecture dominates a distinct real-world regime:
-- **`mutex`** is simplest, supports full `int64` limits and dynamic table growth, and leads raw batched throughput (`85.6 Mops/s`), but exhibits severe barging tail latency under oversubscription (`71 µs` p99 / `287 µs` max at 8 workers).
-- **`packed-cas`** leads unbatched concurrent throughput (`20.1 Mops/s`) and scales read-only rejections to `661 Mops/s`, at the cost of bounded 21-bit limits (`MaxLong + MaxShort <= 2,097,151`), fixed table capacity, and `10.9 ms` worst-case spin-loop preemption tails when `workers > GOMAXPROCS`.
-- **`batched-writer`** (MPSC ring buffer + single owner) is **23× faster than naive `channel-writer`** (`62.2` vs `2.67 Mops/s` at 8 workers) while delivering the **tightest, flattest tail latency of all four architectures** (`8.3 µs` p99, `19.4 µs` max — **8.5× lower p99 and 15× lower max than `mutex`**).
-
-See [results/README.md](results/README.md) for measurement methodology and caveats.
+### Key Observations (Without Cherry-Picking)
+1. **Batching mattered far more than replacing Go `chan` with a custom lock-free ring.** When both single-writer engines send an `ApplyBatch` slice in one message, idiomatic `channel-writer` reaches `49.2 Mops/s` at 4 callers — essentially matching the custom Vyukov MPSC `batched-writer` (`45.7–50.2 Mops/s`), with `batched-writer` trimming batch `p99` by ~25–30% (`7.25 µs` vs `9.67 µs`). On single unbatched calls with 1 caller, *both* actor designs are ~30–40× slower than `mutex` (`2–3` vs `82 Mops/s`) and occupy an extra background goroutine (`callers + 1` active goroutines on `GOMAXPROCS=4`).
+2. **Lock-free `packed-cas` is not universally faster than `sync.Mutex`.** Enforcing fixed-table capacity tickets (`usedSlots`) alongside packed exposure CAS means `Submit` touches two contended atomics; at 4 callers `mutex` slightly leads unbatched throughput (`13.1` vs `11.1 Mops/s`) and wins batched throughput (`70.6` vs `9.3 Mops/s`, since `mutex` locks once per 32 ops while `packed-cas` performs 32 individual CAS cycles). `packed-cas` wins on 4-caller unbatched `p99` (`2.0 µs` vs `7.8 µs`) and read-only rejections (`2.26 Gops/s`), at the cost of 21-bit lot bounds (`MaxLong + MaxShort <= 2,097,151`) and a fixed session table.
+3. **Oversubscription (`8 callers on GOMAXPROCS=4`) measures scheduler interaction.** Tight non-yielding CAS loops hold all 4 Ps until Go's `sysmon` triggers asynchronous preemption (`~3.8–10 ms` `max` latency spikes for waiting runnable goroutines), whereas `mutex` barging inflates batch `p99` to `112.5 µs` while FIFO single-writer queues keep batch `p99` around `10–14 µs`. See [results/README.md](results/README.md) for full caveats.
 
 ## Repository Map
 
 | Purpose | Files |
 |---|---|
-| Verified Go engines (`mutex`, `packed-cas`, `channel-writer`, `batched-writer`) | [risk/engine.go](risk/engine.go), [risk/packed_cas.go](risk/packed_cas.go), [risk/writers.go](risk/writers.go) |
-| Negative-control bugs and deterministic witnesses | [risk/bugs.go](risk/bugs.go), [risk/witness.go](risk/witness.go), [cmd/demo/main.go](cmd/demo/main.go) |
-| Tests, 16-worker stress, linearizability oracle, fuzzing, alloc bench | [risk/engine_test.go](risk/engine_test.go), [risk/bench_test.go](risk/bench_test.go) |
-| TLA+ protocol & concurrency specs + runner | [formal/RiskProtocol.tla](formal/RiskProtocol.tla), [formal/RiskConcurrency.tla](formal/RiskConcurrency.tla), [formal/check.sh](formal/check.sh) |
-| Multi-workload benchmark harness & recorded data | [cmd/bench/main.go](cmd/bench/main.go), [results/](results/) |
-| Original v1 single-counter walkthrough & LinkedIn assets (archived) | [publication/](publication/) |
+| Position-limit gate implementations | [risk/engine.go](risk/engine.go), [risk/packed_cas.go](risk/packed_cas.go), [risk/writers.go](risk/writers.go) |
+| Five negative-control bugs & witnesses | [risk/bugs.go](risk/bugs.go), [risk/witness.go](risk/witness.go), [cmd/demo/main.go](cmd/demo/main.go) |
+| Unit, rejection-storm, stress, linearizability & fuzz tests | [risk/engine_test.go](risk/engine_test.go), [risk/bench_test.go](risk/bench_test.go) |
+| TLA+ protocol, CAS, and ring-buffer models | [formal/RiskProtocol.tla](formal/RiskProtocol.tla), [formal/RiskConcurrency.tla](formal/RiskConcurrency.tla), [formal/RingBuffer.tla](formal/RingBuffer.tla) |
+| Benchmark harness & recorded outputs | [cmd/bench/main.go](cmd/bench/main.go), [results/](results/) |
+| Article, interactive lab, LinkedIn post & PDF carousel | [publication/](publication/) |
