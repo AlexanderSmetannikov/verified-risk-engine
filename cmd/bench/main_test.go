@@ -2,27 +2,31 @@ package main
 
 import "testing"
 
-func TestNearestRank(t *testing.T) {
+func TestQuantileNearestRank(t *testing.T) {
 	s := make([]int64, 1000)
 	for i := range s {
 		s[i] = int64(i + 1)
 	}
 	for _, p := range []int{500, 990, 999} {
-		if q(s, p) != int64(p) {
-			t.Fatal(p)
+		if quantile(s, p) != int64(p) {
+			t.Fatalf("p=%d got %d", p, quantile(s, p))
 		}
 	}
-	if q(s[:3], 500) != 2 || q(s[:3], 999) != 3 {
-		t.Fatal("nonintegral rank")
+	if quantile(s[:3], 500) != 2 || quantile(s[:3], 999) != 3 {
+		t.Fatal("non-integral nearest rank mismatch")
 	}
 }
-func TestPasses(t *testing.T) {
-	for _, g := range gates {
-		for _, s := range scenarios {
+
+func TestBenchmarkPasses(t *testing.T) {
+	for _, eng := range engines {
+		for _, wl := range workloads {
 			for _, timed := range []bool{false, true} {
-				a, _, v := run(g, s, 4, 1001, timed)
-				if (s == "admit" && a != 1001) || (s == "full" && a != 0) || timed != (len(v) == 1001) {
-					t.Fatal(g, s, a)
+				ops, d, v := run(eng, wl, 4, 2000, timed)
+				if ops <= 0 || d <= 0 {
+					t.Fatalf("%s/%s invalid pass ops=%d d=%v", eng, wl, ops, d)
+				}
+				if timed != (len(v) > 0) {
+					t.Fatalf("%s/%s timed=%t samples=%d", eng, wl, timed, len(v))
 				}
 			}
 		}

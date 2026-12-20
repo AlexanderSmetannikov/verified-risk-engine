@@ -2,20 +2,45 @@ goos: darwin
 goarch: arm64
 pkg: example.com/verified-risk-engine/risk
 cpu: Apple M4 Pro
-BenchmarkReserve/mutex-4         	70770013	         3.943 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/mutex-4         	87962558	         3.656 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/mutex-4         	85541174	         3.642 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/mutex-4         	86799276	         3.641 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/mutex-4         	77249067	         3.666 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/cas-4           	78235364	         3.840 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/cas-4           	76213063	         3.848 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/cas-4           	76288977	         3.835 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/cas-4           	76647108	         3.834 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/cas-4           	80165674	         3.842 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/writer-4        	 1423900	       210.0 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/writer-4        	 1422813	       210.4 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/writer-4        	 1449582	       207.2 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/writer-4        	 1439434	       208.2 ns/op	       0 B/op	       0 allocs/op
-BenchmarkReserve/writer-4        	 1435555	       209.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/mutex-4         	 7064648	        43.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/mutex-4         	 7325611	        41.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/mutex-4         	 7281450	        42.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/mutex-4         	 7316708	        40.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/mutex-4         	 7315251	        40.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/packed-cas-4    	 7377736	        42.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/packed-cas-4    	 7037420	        42.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/packed-cas-4    	 6994195	        42.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/packed-cas-4    	 6982460	        42.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/packed-cas-4    	 7020444	        41.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/channel-writer-4         	  409234	       744.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/channel-writer-4         	  405853	       728.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/channel-writer-4         	  405952	       751.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/channel-writer-4         	  403588	       739.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/channel-writer-4         	  402050	       735.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/batched-writer-4         	  289369	      1007 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/batched-writer-4         	  285249	      1021 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/batched-writer-4         	  292508	      1027 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/batched-writer-4         	  296065	      1008 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLifecycleSerial/batched-writer-4         	  302754	      1026 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/mutex-4                    	  534214	       622.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/mutex-4                    	  572932	       622.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/mutex-4                    	  577158	       620.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/mutex-4                    	  623166	       639.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/mutex-4                    	  536540	       650.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/packed-cas-4               	  418368	       788.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/packed-cas-4               	  397146	       789.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/packed-cas-4               	  390792	       679.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/packed-cas-4               	  402468	       643.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/packed-cas-4               	  557179	       540.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/channel-writer-4           	   26193	     11544 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/channel-writer-4           	   27406	     11346 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/channel-writer-4           	   26106	     11553 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/channel-writer-4           	   26430	     11392 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/channel-writer-4           	   26564	     11350 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/batched-writer-4           	  237429	      1399 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/batched-writer-4           	  236464	      1378 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/batched-writer-4           	  235944	      1392 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/batched-writer-4           	  236218	      1389 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatch32Serial/batched-writer-4           	  235509	      1386 ns/op	       0 B/op	       0 allocs/op
 PASS
-ok  	example.com/verified-risk-engine/risk	4.773s
+ok  	example.com/verified-risk-engine/risk	12.600s

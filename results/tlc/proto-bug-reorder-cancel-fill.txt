@@ -1,0 +1,112 @@
+TLC2 Version 2026.12.16.022133 (rev: 7c00e6c)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 12 cores with 1820MB heap and 64MB offheap memory [pid: 72185] (Mac OS X 27.3 aarch64, Homebrew 21.0.11 64bit, MSBDiskFPSet, DiskStateQueue).
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module RiskProtocol
+Linting of module RiskProtocol
+Starting... (2026-12-20 14:09:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-20 14:09:05.
+Error: Invariant TrueExchangeBound is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<0, 0>>
+/\ pos = 0
+/\ openBuy = 0
+/\ openSell = 0
+/\ engStatus = <<"None", "None">>
+/\ exchStatus = <<"None", "None">>
+/\ exchPos = 0
+/\ net = {}
+
+State 2: <Submit(1) line 81, col 5 to line 87, col 72 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<0, 0>>
+/\ pos = 0
+/\ openBuy = 2
+/\ openSell = 0
+/\ engStatus = <<"Open", "None">>
+/\ exchStatus = <<"Open", "None">>
+/\ exchPos = 0
+/\ net = {}
+
+State 3: <Next line 207, col 15 to line 207, col 53 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<1, 0>>
+/\ pos = 0
+/\ openBuy = 2
+/\ openSell = 0
+/\ engStatus = <<"Open", "None">>
+/\ exchStatus = <<"Open", "None">>
+/\ exchPos = 1
+/\ net = {[type |-> "Fill", id |-> 1, cum |-> 1]}
+
+State 4: <ExchangeCancel(1) line 115, col 5 to line 119, col 97 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<1, 0>>
+/\ pos = 0
+/\ openBuy = 2
+/\ openSell = 0
+/\ engStatus = <<"Open", "None">>
+/\ exchStatus = <<"Canceled", "None">>
+/\ exchPos = 1
+/\ net = { [type |-> "Fill", id |-> 1, cum |-> 1],
+  [type |-> "CancelAck", id |-> 1, cum |-> 1] }
+
+State 5: <Next line 210, col 8 to line 213, col 30 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<1, 0>>
+/\ pos = 0
+/\ openBuy = 0
+/\ openSell = 0
+/\ engStatus = <<"Canceled", "None">>
+/\ exchStatus = <<"Canceled", "None">>
+/\ exchPos = 1
+/\ net = { [type |-> "Fill", id |-> 1, cum |-> 1],
+  [type |-> "CancelAck", id |-> 1, cum |-> 1] }
+
+State 6: <Submit(2) line 81, col 5 to line 87, col 72 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<1, 0>>
+/\ pos = 0
+/\ openBuy = 2
+/\ openSell = 0
+/\ engStatus = <<"Canceled", "Open">>
+/\ exchStatus = <<"Canceled", "Open">>
+/\ exchPos = 1
+/\ net = { [type |-> "Fill", id |-> 1, cum |-> 1],
+  [type |-> "CancelAck", id |-> 1, cum |-> 1] }
+
+State 7: <Next line 207, col 15 to line 207, col 53 of module RiskProtocol>
+/\ engFilled = <<0, 0>>
+/\ qty = <<2, 2>>
+/\ side = <<"Buy", "Buy">>
+/\ exchFilled = <<1, 2>>
+/\ pos = 0
+/\ openBuy = 2
+/\ openSell = 0
+/\ engStatus = <<"Canceled", "Open">>
+/\ exchStatus = <<"Canceled", "Filled">>
+/\ exchPos = 3
+/\ net = { [type |-> "Fill", id |-> 1, cum |-> 1],
+  [type |-> "Fill", id |-> 2, cum |-> 2],
+  [type |-> "CancelAck", id |-> 1, cum |-> 1] }
+
+206 states generated, 82 distinct states found, 26 states left on queue.
+The depth of the complete state graph search is 7.
+Finished in 00s at (2026-12-20 14:09:05)

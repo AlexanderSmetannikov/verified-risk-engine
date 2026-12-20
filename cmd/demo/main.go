@@ -1,30 +1,54 @@
-// Command demo reports a deterministic safety violation and the three controls.
+// Command demo runs all five deterministic negative-control witnesses alongside
+// the four verified Risk Engine architectures (mutex, packed-cas, channel-writer,
+// batched-writer). Every negative control stays clean under `go test -race`
+// while breaching the risk limit.
 package main
 
 import (
-	"example.com/verified-risk-engine/risk"
 	"fmt"
 	"os"
+
+	"example.com/verified-risk-engine/risk"
 )
 
 func main() {
-	fmt.Println("Position 90 | Limit 100 | Two buy requests of 8 lots each")
-	fmt.Println("Only naive pauses after both requests pass the check.")
-	fmt.Printf("%-10s %10s %10s %10s   %s\n", "gate", "accepted", "reserved", "exposure", "bound")
-	for _, k := range []string{risk.Naive, risk.Mutex, risk.CAS, risk.Writer} {
-		a, r := risk.Witness(k)
-		label := "OK"
-		if 90+r > 100 {
-			label = "BREACH"
-		}
-		fmt.Printf("%-10s %10d %10d %10d   %s\n", k, a, r, 90+r, label)
-		want := 1
-		if k == risk.Naive {
-			want = 2
-		}
-		if a != want || r != int64(8*want) {
-			os.Exit(1)
-		}
+	scenarios := []struct {
+		title   string
+		bugKind string
+		run     func(string) risk.WitnessResult
+	}{
+		{"1. Split-Atomic Submit (InitPos=90, Limit=100, 2x Buy 8)", "bug-split-atomic", risk.RunSplitAtomicWitness},
+		{"2. Torn Multi-Field Fill (InitPos=90, Open Buy 8 filling + Buy 8)", "bug-split-atomic", risk.RunTornFillWitness},
+		{"3. Naive Netting (Limit=100, Buy 80 + Sell 80 + Buy 80; Sell rests)", "bug-naive-netting", risk.RunNaiveNettingWitness},
+		{"4. Early Cancel Release (Limit=100, Buy 80 -> ReqCancel -> Buy 80; Fill races)", "bug-early-cancel", risk.RunEarlyCancelWitness},
+		{"5. Reordered CancelAck/Fill (CancelAck(40) overtakes PartialFill(40))", "bug-reorder-cancel-fill", risk.RunReorderCancelFillWitness},
 	}
-	fmt.Println("Exposure = position + open buy reservations. No fills were simulated.")
+
+	fmt.Println("Verified Pre-Trade Risk Engine — Deterministic Witness Matrix")
+	fmt.Println("All negative controls pass `go test -race` yet breach real exposure limits.")
+	fmt.Println()
+
+	for _, sc := range scenarios {
+		fmt.Println(sc.title)
+		fmt.Printf("  %-24s %8s %8s %10s %8s   %s\n",
+			"engine", "exchPos", "engPos", "worstLong", "limit", "verdict")
+
+		kinds := append([]string{sc.bugKind}, risk.SafeKinds...)
+		for _, k := range kinds {
+			r := sc.run(k)
+			verdict := "OK"
+			if r.LimitBreach {
+				verdict = "BREACH"
+			}
+			fmt.Printf("  %-24s %8d %8d %10d %8d   %s\n",
+				k, r.ExchPos, r.Snap.Pos, r.Snap.WorstLong, r.Limit, verdict)
+
+			wantBreach := (k == sc.bugKind)
+			if r.LimitBreach != wantBreach {
+				fmt.Fprintf(os.Stderr, "unexpected verdict for %s in %s\n", k, sc.title)
+				os.Exit(1)
+			}
+		}
+		fmt.Println()
+	}
 }

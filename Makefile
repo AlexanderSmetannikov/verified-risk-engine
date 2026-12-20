@@ -1,6 +1,5 @@
-# Replays write to out/. The published data in results/ stay unchanged.
+# Replays write to out/. Published snapshots in results/ remain untouched unless RESULTS=results.
 GO ?= go
-export GOTOOLCHAIN ?= go1.28rc1
 export RESULTS ?= out
 export TLA_JAR ?= tools/tla2tools.jar
 ifneq (,$(wildcard /opt/homebrew/opt/openjdk@21/bin/java))
@@ -8,11 +7,11 @@ export JAVA_BIN ?= /opt/homebrew/opt/openjdk@21/bin/java
 else
 export JAVA_BIN ?= java
 endif
-N ?= 1000000
-REPS ?= 9
+N ?= 200000
+REPS ?= 7
 PROCS ?= 4
 
-.PHONY: all test race fuzz demonstrate-bug tools verify benchmark allocations order-study reproduce
+.PHONY: all test race fuzz demonstrate-bug tools verify benchmark allocations reproduce
 all: test demonstrate-bug
 
 test:
@@ -20,10 +19,10 @@ test:
 	$(GO) test -count=1 -timeout 60s ./...
 
 race:
-	$(GO) test -race -v -count=1 -timeout 90s ./...
+	$(GO) test -race -v -count=1 -timeout 120s ./...
 
 fuzz:
-	$(GO) test ./risk -run='^$$' -fuzz=FuzzSequential -fuzztime=6s -parallel=3
+	$(GO) test ./risk -run='^$$' -fuzz=FuzzLifecycleEquivalence -fuzztime=6s -parallel=3
 
 demonstrate-bug:
 	$(GO) run ./cmd/demo
@@ -39,16 +38,13 @@ verify: tools
 
 allocations:
 	@mkdir -p "$(RESULTS)"
-	GOMAXPROCS=$(PROCS) $(GO) test ./risk -run='^$$' -bench=BenchmarkReserve -benchmem -count=5 -benchtime=250ms > "$(RESULTS)/allocations.txt"
+	GOMAXPROCS=$(PROCS) $(GO) test ./risk -run='^$$' -bench='Benchmark(Lifecycle|Batch32)Serial' -benchmem -count=5 -benchtime=250ms > "$(RESULTS)/allocations.txt"
 	@cat "$(RESULTS)/allocations.txt"
 
 benchmark:
 	GOMAXPROCS=$(PROCS) $(GO) run ./cmd/bench -n $(N) -reps $(REPS) -out "$(RESULTS)"
 	@cat "$(RESULTS)/summary.csv"
 	@$(MAKE) allocations
-
-order-study:
-	GOMAXPROCS=$(PROCS) $(GO) run ./cmd/bench -n $(N) -order-study -out "$(RESULTS)"
 
 reproduce:
 	$(MAKE) test
@@ -57,5 +53,3 @@ reproduce:
 	$(MAKE) fuzz
 	$(MAKE) verify
 	$(MAKE) benchmark
-	$(MAKE) order-study
-

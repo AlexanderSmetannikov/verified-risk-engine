@@ -1,7 +1,7 @@
-fuzz: elapsed: 0s, gathering baseline coverage: 0/3 completed
-fuzz: elapsed: 0s, gathering baseline coverage: 3/3 completed, now fuzzing with 3 workers
-fuzz: elapsed: 3s, execs: 441439 (147138/sec), new interesting: 15 (total: 18)
-fuzz: elapsed: 6s, execs: 949880 (169485/sec), new interesting: 15 (total: 18)
-fuzz: elapsed: 6s, execs: 949880 (0/sec), new interesting: 15 (total: 18)
+fuzz: elapsed: 0s, gathering baseline coverage: 0/68 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 68/68 completed, now fuzzing with 3 workers
+fuzz: elapsed: 3s, execs: 54602 (18200/sec), new interesting: 27 (total: 95)
+fuzz: elapsed: 6s, execs: 122108 (22500/sec), new interesting: 48 (total: 116)
+fuzz: elapsed: 7s, execs: 122108 (0/sec), new interesting: 48 (total: 116)
 PASS
-ok  	example.com/verified-risk-engine/risk	6.399s
+ok  	example.com/verified-risk-engine/risk	7.078s

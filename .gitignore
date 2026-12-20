@@ -1,0 +1,4 @@
+out/
+tools/tla2tools.jar
+*.test
+.DS_Store

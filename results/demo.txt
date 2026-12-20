@@ -1,9 +1,43 @@
-go run ./cmd/demo
-Position 90 | Limit 100 | Two buy requests of 8 lots each
-Only naive pauses after both requests pass the check.
-gate         accepted   reserved   exposure   bound
-naive               2         16        106   BREACH
-mutex               1          8         98   OK
-cas                 1          8         98   OK
-writer              1          8         98   OK
-Exposure = position + open buy reservations. No fills were simulated.
+Verified Pre-Trade Risk Engine — Deterministic Witness Matrix
+All negative controls pass `go test -race` yet breach real exposure limits.
+
+1. Split-Atomic Submit (InitPos=90, Limit=100, 2x Buy 8)
+  engine                    exchPos   engPos  worstLong    limit   verdict
+  bug-split-atomic              106       90        106      100   BREACH
+  mutex                          98       90         98      100   OK
+  packed-cas                     98       90         98      100   OK
+  channel-writer                 98       90         98      100   OK
+  batched-writer                 98       90         98      100   OK
+
+2. Torn Multi-Field Fill (InitPos=90, Open Buy 8 filling + Buy 8)
+  engine                    exchPos   engPos  worstLong    limit   verdict
+  bug-split-atomic              106       98        106      100   BREACH
+  mutex                          98       98         98      100   OK
+  packed-cas                     98       98         98      100   OK
+  channel-writer                 98       98         98      100   OK
+  batched-writer                 98       98         98      100   OK
+
+3. Naive Netting (Limit=100, Buy 80 + Sell 80 + Buy 80; Sell rests)
+  engine                    exchPos   engPos  worstLong    limit   verdict
+  bug-naive-netting             160      160        160      100   BREACH
+  mutex                          80       80         80      100   OK
+  packed-cas                     80       80         80      100   OK
+  channel-writer                 80       80         80      100   OK
+  batched-writer                 80       80         80      100   OK
+
+4. Early Cancel Release (Limit=100, Buy 80 -> ReqCancel -> Buy 80; Fill races)
+  engine                    exchPos   engPos  worstLong    limit   verdict
+  bug-early-cancel              160      160        160      100   BREACH
+  mutex                          80       80         80      100   OK
+  packed-cas                     80       80         80      100   OK
+  channel-writer                 80       80         80      100   OK
+  batched-writer                 80       80         80      100   OK
+
+5. Reordered CancelAck/Fill (CancelAck(40) overtakes PartialFill(40))
+  engine                    exchPos   engPos  worstLong    limit   verdict
+  bug-reorder-cancel-fill       120      120        120      100   BREACH
+  mutex                          40       40         40      100   OK
+  packed-cas                     40       40         40      100   OK
+  channel-writer                 40       40         40      100   OK
+  batched-writer                 40       40         40      100   OK
+
